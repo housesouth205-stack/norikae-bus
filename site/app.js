@@ -91,8 +91,8 @@ async function plan(force){
  try{let r=!force&&planCache.get(u);if(!r){r=await getJSON(u,25000);planCache.set(u,r)}
   if(n!=planSeq)return;
   const seen=new Set();let a=(r.journeys||[]).map(j=>shape(j,T.from,T.to)).filter(j=>{if(!j)return 0;const k=j.legs.map(l=>l.line+l.dep+l.arr).join();return!seen.has(k)&&seen.add(k)});
-  // 乗り換えが少なくて、着くのもほとんど変わらない行き方があれば、手間の多いほうは出さない
-  a=a.filter(j=>!a.some(k=>k.x<j.x&&k.d>=j.d-5&&k.e<=j.e+6*(j.x-k.x)));
+  // 乗り換えが2回以上少なくて、着くのもほとんど変わらない行き方があれば、手間の多いほうは出さない
+  a=a.filter(j=>!a.some(k=>k.x+2<=j.x&&k.d>=j.d-5&&k.e<=j.e+4*(j.x-k.x)));
   a.sort(T.mode=='arrival'||T.mode=='last'?(x,y)=>y.d-x.d||x.e-y.e:(x,y)=>x.e-y.e||y.d-x.d);
   T.res={a};
   if(a.length){const f=store.get('recent',[]).filter(r=>r.from.name!=T.from.name||r.to.name!=T.to.name);f.unshift({from:T.from,to:T.to});store.set('recent',f.slice(0,8));favs()}
@@ -182,7 +182,9 @@ async function search(ref,fit=true){
  let P=[],X=[],err=null,all=0;
  try{await loadIndex();const[t,n]=await Promise.all([around(ref),aroundAll(ref).catch(()=>null)]);P=t;if(n){P=t.concat(n.poles);X=n.miss}else all=1}catch{err='バスの時刻を読み込めませんでした。通信を確かめて、「現在地」を押してください。'}
  if(B.ref!==ref)return; // 読んでいる間に場所が変わったら、古い結果は使わない
- B.poles=P;B.miss=X;B.err=err;B.allErr=all;memo=null;bus()}
+ B.poles=P;B.miss=X;B.err=err;B.allErr=all;memo=null;bus();
+ // いちばん近いのりばが地図の外なら、見える広さまで引く
+ const a=listed().slice(0,3);if(fit&&a.length&&!map.getBounds().pad(-.12).contains([a[0].p.lat,a[0].p.lon]))map.fitBounds([[ref.lat,ref.lon],...a.map(x=>[x.p.lat,x.p.lon])],{padding:[60,60],maxZoom:16})}
 // きょうと、日付をまたいだ前の日の便から、これから出る時刻を出す
 function nexts(r,all){const n=jst(),out=[];
  for(const[add,off]of[[-1,1440],[0,0]]){const day=ymd(jst(add).day);for(const s of sv(r.f,day))for(const m of r.d[s]||[])if(all?off==0:m-off>=n.min)out.push(m-off)}
@@ -198,7 +200,9 @@ let memo=null;
 function listed(){const key=B.dest+'|'+jst().min;if(memo?.key!=key)memo={key,v:listAll()};return memo.v}
 function listAll(){const q=B.dest.trim().normalize('NFKC').replace(/ヶ/g,'ケ').replace(/駅$/,'');
  return B.poles.map(p=>({p,m:mtr(p),r:p.r.filter(r=>!q||hit(r.h,q)||r.v.some(v=>hit(v[0],q))).map(r=>({r,t:nexts(r)})).sort((a,b)=>(a.t[0]??9e3)-(b.t[0]??9e3))}))
- .filter(x=>x.r.length&&x.m<1600&&x.r.some(r=>r.t.length||!q)).sort((a,b)=>a.m-b.m)}
+ .filter(x=>x.r.length&&x.m<1600&&x.r.some(r=>r.t.length||!q)).sort((a,b)=>far(a)-far(b))}
+// 全国のバスでは、きょうの便が終わったのりばを少し後ろへ回す
+const far=x=>x.m+(x.p.f&&!x.r.some(y=>y.t.length)?300:0);
 let shown=[];
 function pay(r){const y=r.y?`大人${r.y}円`:'';
  if(r.p==2)return{t:'',c:'u',m:'支払い方は不明',s:`先払いか後払いかが、この会社のデータにありません。乗り口に整理券の機械があれば後払いです。${y}`};
@@ -213,7 +217,8 @@ function bus(){
  let h='';
  if(B.err)h=`<p class="msg" role="status">${B.err}</p>`;
  else if(!a.length)h=`<p class="msg">${B.allErr?'全国のバスの時刻を読み込めませんでした。通信を確かめて、「現在地」を押してください。':q?`「${esc(q)}」へ乗り換えなしで行けるバスは、近くに見つかりません。文字を短くするか、地図を動かして探してください。`:`歩いて行ける所に、時刻が入っているのりばがありません。${missing().length?'下の会社のバスは、近くに停留所があります。':'地図を動かすと、ほかの場所を探せます。'}`}</p>`;
- $('stops').innerHTML=h||shown.map(stopRow).join('')+(B.allErr?'<p class="note">全国のバスの時刻は読み込めませんでした。都営バスだけを出しています。</p>':'');
+ const town=a.some(x=>x.r.some(y=>!y.r.f||y.r.q!=2));
+ $('stops').innerHTML=h||(!town&&missing().length&&!q?'<p class="msg">この近くの町なかのバスは、時刻のデータを使えないので出せません。下に会社名を出しています。ここに出ているのは高速バスなどです。</p>':'')+shown.map(stopRow).join('')+(B.allErr?'<p class="note">全国のバスの時刻は読み込めませんでした。都営バスだけを出しています。</p>':'');
  const cr=[...new Map(shown.filter(x=>x.p.f).map(x=>[x.p.f.n,x.p.f])).values()];
  $('credit').hidden=!cr.length;$('credit').innerHTML=cr.length?'出ているバスのデータ（加工して使用）：'+cr.map(f=>`<a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.n)}</a>（${esc(f.l)}）`).join('、'):'';
  $('moreb').hidden=!!h||a.length<=B.max;koku();missList();pins()}
@@ -224,7 +229,7 @@ function stopRow(x){const p=x.p,on=B.sel==p.i,n=jst().min,co=[...new Set(p.r.map
  rows.map(({r,t})=>{const k=p.i+'~'+r.k,o=B.open==k,w=t[0]-n,py=pay(r);
  return`<button class="sb" data-k="${esc(k)}" aria-expanded="${o}"><span><strong>${esc(r.h)}</strong>${r.s?`<span class="rt" style="--c:${r.c};--rt:${dark(r.c)?'#111':'#fff'}">${esc(r.s.length>18?r.s.slice(0,17)+'…':r.s)}</span>`:''}${py.t?`<span class="tag">${py.t}</span>`:''}${r.q==1?' <span class="tag">予約制のことあり</span>':r.q==2?' <span class="tag">長距離</span>':''}${!one&&r.a?` <span class="co">${esc(r.a)}</span>`:''}</span><span class="nx">${t.length?`<b>${hm(t[0])}</b><small>${w<1?'まもなく':w<60?`あと${w}分`:`${Math.floor(w/60)}時間${w%60}分後`}</small>`:`<small>${old(r.f)?'時刻表の期限切れ':'きょうは終了'}</small>`}</span></button>`+(o?more(r,t,py):'')}).join('')+(cut?`<button class="pill full" data-full="${esc(p.i)}">ほかの行き先を出す（${cut}）</button>`:'')+(old(p.f)?`<p class="note end">${p.f?'この会社の時刻表は'+md(p.f.e)+'までです。':'きょうの時刻表がデータに入っていません。'}新しい時刻表が公開されると、自動で入れ替わります。</p>`:live&&x.r.some(y=>!y.t.length)?`<p class="note end">きょうは終了：${esc([...new Set(x.r.filter(y=>!y.t.length).map(y=>y.r.h))].slice(0,12).join('、'))}</p>`:'')+'</div>'}
 function more(r,t,py){const q=B.dest.trim().normalize('NFKC');
- return`<div class="more"><p class="pay"><mark class="${py.c}">${py.t||py.m}</mark>${esc(py.s)}</p>${r.q==1?'<p class="note">予約がいる便があります。乗る前に、会社か市町村の案内を確かめてください。</p>':r.q==2?'<p class="note">高速バスや空港行きなど、長い距離のバスです。予約がいることがあります。</p>':''}<ul class="times" aria-label="次の発車">${t.slice(0,8).map(m=>`<li>${hm(m)}</li>`).join('')}</ul><p class="note">止まる所と、かかる時間（時刻表の目安）</p><ul class="via" style="--c:${r.c}">${r.v.map(v=>`<li class="${q&&hit(v[0],q)?'hit':''}">${esc(v[0])}<span>${v[1]}分</span></li>`).join('')}</ul></div>`}
+ return`<div class="more"><p class="pay"><mark class="${py.c}">${py.t||py.m}</mark>${esc(py.s)}</p>${r.q==1?'<p class="note">予約がいる便があります。乗る前に、会社か市町村の案内を確かめてください。</p>':r.q==2?'<p class="note">高速バスや空港行きなど、長い距離のバスです。予約がいることがあります。</p>':''}<ul class="times" aria-label="次の発車">${t.slice(0,8).map(m=>`<li>${hm(m)}</li>`).join('')}</ul><p class="note">止まる所と、かかる時間（時刻表の目安）</p><ul class="via" style="--c:${r.c}">${r.v.map(v=>`<li class="${q&&hit(v[0],q)?'hit':''}">${esc(v[0])}<span>${v[1]<100?v[1]+'分':`${Math.floor(v[1]/60)}時間${v[1]%60}分`}</span></li>`).join('')}</ul></div>`}
 function kokuNear(){return(B.kok?.stops||[]).map(s=>({...s,m:mtr(s)})).filter(s=>s.m<1200).sort((a,b)=>a.m-b.m)}
 // 国際興業バスの走る地域だけで、公式ページへのボタンを出す
 const inKoku=()=>B.ref.lat>35.6&&B.ref.lat<36.05&&B.ref.lon>139.4&&B.ref.lon<139.95;
@@ -252,13 +257,12 @@ $('kstops').onclick=async e=>{const s=e.target.closest('.sh');if(!s)return;let o
 $('moreb').onclick=()=>{B.max+=8;bus()};
 let dt;$('dest').addEventListener('input',e=>{clearTimeout(dt);dt=setTimeout(()=>{B.dest=e.target.value;B.open=null;B.full=null;B.max=8;bus()},250)});
 $('dest').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.isComposing)e.target.blur()});
-$('here').onclick=()=>{const c=map.getCenter();search({lat:c.lat,lon:c.lng},false)};
+$('here').onclick=()=>{const c=map.getCenter();$('spot').value='';if(B.geo=='ok')B.geo='spot';search({lat:c.lat,lon:c.lng},false)};
 const GEO={
  wait:'<p>現在地を調べています。iPhoneに確認が出たら「許可」を押してください。</p>',
- denied:'<p><b>現在地が使えない設定になっています。</b>今は池袋駅東口の周りを出しています。使うには、iPhoneの設定で次のようにします。</p><ol><li>「設定」を開き、「プライバシーとセキュリティ」、「位置情報サービス」の順に進む</li><li>位置情報サービスをオンにし、一覧の「SafariのWebサイト」を「使用中のみ」にする</li><li>この画面に戻り、「現在地」を押す</li></ol>',
- fail:'<p>現在地を取れませんでした。空の見える所で、もう一度「現在地」を押してください。今は池袋駅東口の周りを出しています。</p>',
- none:'<p>この端末では現在地を使えません。地図を動かして探してください。</p>',
- far:'<p>今いる所の近くに都営バスがないため、池袋駅東口の周りを出しています。</p>'};
+ denied:'<p><b>現在地が使えない設定になっています。</b>今は池袋駅東口の周りを出しています。駅名を下の「ほかの場所で見る」に入れても探せます。現在地を使うには、iPhoneの設定で次のようにします。</p><ol><li>「設定」を開き、「プライバシーとセキュリティ」、「位置情報サービス」の順に進む</li><li>位置情報サービスをオンにし、一覧の「SafariのWebサイト」を「使用中のみ」にする</li><li>この画面に戻り、「現在地」を押す</li></ol>',
+ fail:'<p>現在地を取れませんでした。空の見える所で、もう一度「現在地」を押してください。今は池袋駅東口の周りを出しています。駅名を下の「ほかの場所で見る」に入れても探せます。</p>',
+ none:'<p>この端末では現在地を使えません。下の「ほかの場所で見る」に駅名を入れて探してください。</p>'};
 function geoMsg(k){B.geo=k;$('geo').hidden=!GEO[k];$('geo').innerHTML=GEO[k]||''}
 function locate(){
  if(!navigator.geolocation){geoMsg('none');return search(B.ref)}

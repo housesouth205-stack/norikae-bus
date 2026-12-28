@@ -378,7 +378,7 @@ def main():
             for e in rr:
                 v = []
                 for a, m in e['v']: v += [nm(a), m]
-                o = {'s': e['s'], 'h': nm(e['h']), 'p': e['p'], 'a': nm(e['a']), 'v': v, 'd': e['d']}
+                o = {'s': e['s'], 'h': nm(e['h'].replace(';', ' ')), 'p': e['p'], 'a': nm(e['a']), 'v': v, 'd': e['d']}
                 if e['c']: o['c'] = e['c']
                 if e['y']: o['y'] = e['y']
                 if e['q']: o['q'] = e['q']

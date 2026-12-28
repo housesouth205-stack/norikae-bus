@@ -52,7 +52,7 @@ h2{font-size:20px;line-height:1.3;margin:0 0 4px;font-weight:800}
 .sum .m{font-weight:700;font-size:18px;text-align:right;color:var(--ink)}
 .sum span{font-size:14px;color:var(--sub)}
 .sum .r{text-align:right;align-self:start}
-.tag{color:var(--hot)!important;font-weight:700}
+.tag{color:var(--hot)!important;font-weight:700;white-space:nowrap;margin-right:6px}
 .bar{display:flex;gap:3px;grid-column:1/-1;margin-top:9px;height:7px}
 .bar s{border-radius:4px;display:block;min-width:3px}
 .leg{padding:4px 0 20px}
@@ -108,7 +108,7 @@ h2{font-size:20px;line-height:1.3;margin:0 0 4px;font-weight:800}
 .sb+.sb,.more+.sb{border-top:1px solid var(--line)}
 .sb strong{display:block;color:var(--ink);font-size:17px;line-height:1.4}
 .sb span,.sb small{font-size:14px;color:var(--sub)}
-.sb .rt{color:var(--rt,#fff);background:var(--c);border-radius:6px;padding:1px 8px;font-weight:700;margin-right:6px;font-size:13px}
+.sb .rt{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--rt,#fff);background:var(--c);border-radius:6px;padding:1px 8px;font-weight:700;margin-right:6px;font-size:13px}
 .nx{text-align:right}
 .nx b{font-size:21px;font-weight:800;display:block;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--ink)}
 .more{padding:0 0 14px 56px}
