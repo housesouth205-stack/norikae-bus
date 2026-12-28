@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>乗り換えとバス</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="description" content="電車の乗り換えと、近くのバスのりばを調べる個人用アプリ">
+<meta name="theme-color" content="#12305c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="乗り換えとバス">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><h1>乗り換えとバス</h1>
+<div class="tabs" role="tablist"><button role="tab" id="tab-train" aria-controls="train">電車</button><button role="tab" id="tab-bus" aria-controls="bus">バス</button></div></header>
+<main>
+<section id="train" class="train" role="tabpanel" aria-labelledby="tab-train">
+ <div>
+  <div class="od">
+   <div class="f"><label for="from">出発</label><input id="from" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="駅名" role="combobox" aria-expanded="false" aria-controls="sug-from"><div class="sug" id="sug-from" hidden></div></div>
+   <div class="f"><label for="to">到着</label><input id="to" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="駅名" role="combobox" aria-expanded="false" aria-controls="sug-to"><div class="sug" id="sug-to" hidden></div></div>
+   <button id="swap" aria-label="出発と到着を入れ替える"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg></button>
+  </div>
+  <div class="fav" id="fav" aria-label="最近調べた区間"></div>
+  <div class="seg" id="seg"><button data-m="now">今から</button><button data-m="departure">出発時刻</button><button data-m="arrival">到着時刻</button><button data-m="last">終電</button></div>
+  <div class="when" id="when"><label id="lday">日付<input type="date" id="day"></label><label id="ltime">時刻<input type="time" id="time"></label></div>
+ </div>
+ <div><div class="hd"><div aria-live="polite"><h2 id="rt"></h2><p class="note" id="rn"></p></div><button id="again" class="pill" hidden>更新</button></div><div id="trips"></div></div>
+</section>
+<section id="bus" class="bus" role="tabpanel" aria-labelledby="tab-bus" hidden>
+ <div class="mapwrap"><div id="map" aria-label="近くのバスのりばの地図"></div>
+  <button id="here" class="fl" hidden>この辺りで探す</button>
+  <button id="gps" class="fl"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2.6"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>現在地</button></div>
+ <div>
+  <div id="geo" class="msg" hidden></div>
+  <h2 id="bt">近いのりば</h2><p class="note" id="bn"></p>
+  <div class="find"><label for="dest">行きたい停留所で絞る</label><input id="dest" type="search" autocomplete="off" enterkeyhint="search" placeholder="例：王子駅前"></div>
+  <div id="stops"></div><button id="moreb" class="pill wide" hidden>もっと見る</button>
+  <div class="koku"><h2>国際興業バス</h2><p class="note" id="kn"></p><div id="kstops"></div>
+   <p class="links"><a class="pill" target="_blank" rel="noopener" href="https://transfer-cloud.navitime.biz/5931bus?feature=busApproaching">バスの接近情報</a><a class="pill" target="_blank" rel="noopener" href="https://transfer-cloud.navitime.biz/5931bus?feature=transfer">時刻表と経路</a><a class="pill" target="_blank" rel="noopener" href="https://5931bus.com/routebus/">公式の案内ページ</a></p>
+   <p class="note">支払いの目安：東京23区内は先払い、埼玉県内は整理券を取って後払い。路線によって違うことがあります。</p></div>
+ </div>
+</section>
+<footer>
+<p id="fdate"></p>
+<p>電車の時刻は<a href="https://transit.ls8h.com/" target="_blank" rel="noopener">Transit API</a>（個人が運営する非公式のサービス）から取っています。正しさの保証はないので、大事な予定の前は公式の案内も確かめてください。番線は駅ごとの決まりから入れた目安です。</p>
+<p>都営バスの時刻は、東京都交通局・公共交通オープンデータ協議会のデータ（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>）を加工しています。遅れは入っていません。東京都交通局や鉄道会社が作ったアプリではありません。</p>
+<p>地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（国土地理院）。国際興業バスの停留所の位置：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）。</p>
+<p>現在地の数字はこの端末の中だけで使います。ただし地図の画像は、見ている場所の分を国土地理院から読み込みます。駅名の検索はTransit APIに送られます。</p>
+</footer>
+</main>
+<script src="lib/leaflet.js"></script><script src="platforms.js"></script><script src="app.js"></script>
+</body></html>

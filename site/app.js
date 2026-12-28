@@ -1,0 +1,231 @@
+'use strict';
+const $=i=>document.getElementById(i),API='https://api.transit.ls8h.com/api/v1/';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('nb.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('nb.'+k,JSON.stringify(v))}catch{}}};
+const p2=n=>String(n).padStart(2,'0');
+// 端末の地域に関係なく日本時間で動かす
+function jst(add=0){const d=new Date(Date.now()+324e5+add*864e5);return{day:d.toISOString().slice(0,10),min:d.getUTCHours()*60+d.getUTCMinutes(),wd:'日月火水木金土'[d.getUTCDay()]}}
+const hm=m=>`${Math.floor(m/60)%24}:${p2(m%60)}`,ymd=d=>d.replace(/-/g,'');
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3,5);
+async function getJSON(u,ms=15000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status});return await r.json()}finally{clearTimeout(t)}}
+
+/* ---------- 電車 ---------- */
+const IKE={name:'池袋',lat:35.729503,lon:139.71044};
+const T={from:IKE,to:null,mode:'now',day:jst().day,time:hm(jst().min).padStart(5,'0'),open:0,res:null,edit:null,...store.get('train',{})};
+T.res=null;T.open=0;T.edit=null;T.mode='now';T.day=jst().day;T.time=hm(jst().min).padStart(5,'0');
+const LINES={'Tobu.Tojo':'東武東上線','Tobu.TojoKoshigaya':'東武東上線','Tobu.Ogose':'東武越生線','Tobu.TobuSkytree':'東武スカイツリーライン','Tobu.TobuSkytreeBranch':'東武スカイツリーライン','Tobu.Isesaki':'東武伊勢崎線','Tobu.Nikko':'東武日光線','Tobu.TobuUrbanPark':'東武アーバンパークライン','Tobu.Kameido':'東武亀戸線','Tobu.Daishi':'東武大師線','Seibu.Ikebukuro':'西武池袋線','Seibu.SeibuYurakucho':'西武有楽町線','Seibu.SeibuChichibu':'西武秩父線','Seibu.Toshima':'西武豊島線','Seibu.Sayama':'西武狭山線','Seibu.Shinjuku':'西武新宿線','Seibu.Haijima':'西武拝島線','Seibu.Kokubunji':'西武国分寺線','Seibu.Tamako':'西武多摩湖線','Seibu.Seibuen':'西武園線','Seibu.Tamagawa':'西武多摩川線','Seibu.Yamaguchi':'西武山口線','Keio.Keio':'京王線','Keio.KeioNew':'京王新線','Keio.Inokashira':'京王井の頭線','Keio.Sagamihara':'京王相模原線','Keio.Takao':'京王高尾線','Keio.Dobutsuen':'京王動物園線','Keio.Keibajo':'京王競馬場線','Tokyu.Toyoko':'東急東横線','Tokyu.Meguro':'東急目黒線','Tokyu.DenEnToshi':'東急田園都市線','Tokyu.Oimachi':'東急大井町線','Tokyu.Ikegami':'東急池上線','Tokyu.TokyuTamagawa':'東急多摩川線','Tokyu.Setagaya':'東急世田谷線','Tokyu.Kodomonokuni':'こどもの国線','Tokyu.TokyuShinYokohama':'東急新横浜線','Odakyu.Odawara':'小田急小田原線','Odakyu.Enoshima':'小田急江ノ島線','Odakyu.Tama':'小田急多摩線','Keisei.Main':'京成本線','Keisei.KeiseiMain':'京成本線','Keisei.Oshiage':'京成押上線','Keisei.KeiseiOshiage':'京成押上線','Keisei.NaritaSkyAccess':'成田スカイアクセス線','Keisei.Chiba':'京成千葉線','Keisei.Chihara':'京成千原線','Keisei.Matsudo':'京成松戸線','Keisei.Kanamachi':'京成金町線','Keikyu.Main':'京急本線','Keikyu.Airport':'京急空港線','Keikyu.Kurihama':'京急久里浜線','Keikyu.Zushi':'京急逗子線','Keikyu.Daishi':'京急大師線','TokyoMetro.Ginza':'銀座線','TokyoMetro.Marunouchi':'丸ノ内線','TokyoMetro.MarunouchiBranch':'丸ノ内線','TokyoMetro.Hibiya':'日比谷線','TokyoMetro.Tozai':'東西線','TokyoMetro.Chiyoda':'千代田線','TokyoMetro.Yurakucho':'有楽町線','TokyoMetro.Hanzomon':'半蔵門線','TokyoMetro.Namboku':'南北線','TokyoMetro.Fukutoshin':'副都心線','Toei.Asakusa':'都営浅草線','Toei.Mita':'都営三田線','Toei.Shinjuku':'都営新宿線','Toei.Oedo':'都営大江戸線','Toei.Arakawa':'都電荒川線','Toei.NipporiToneri':'日暮里・舎人ライナー','TWR.Rinkai':'りんかい線','Yurikamome.Yurikamome':'ゆりかもめ','MIR.TsukubaExpress':'つくばエクスプレス','TokyoMonorail.HanedaAirport':'東京モノレール','TamaMonorail.TamaMonorail':'多摩モノレール','SaitamaRailway.SaitamaRailway':'埼玉高速鉄道線','ToyoRapid.ToyoRapid':'東葉高速線','ToyoRapidRailway.ToyoRapid':'東葉高速線','Hokuso.Hokuso':'北総線','Sotetsu.Main':'相鉄本線','Sotetsu.Izumino':'相鉄いずみ野線','Sotetsu.SotetsuShinYokohama':'相鉄新横浜線','YokohamaMunicipal.Blue':'横浜市営地下鉄ブルーライン','YokohamaMunicipal.Green':'横浜市営地下鉄グリーンライン','Minatomirai.Minatomirai':'みなとみらい線','YokohamaMinatomiraiRailway.Minatomirai':'みなとみらい線','JR-East.Yamanote':'山手線','JR-East.SaikyoKawagoe':'埼京線','JR-East.ShonanShinjuku':'湘南新宿ライン','JR-East.ChuoRapid':'中央線快速','JR-East.ChuoSobuLocal':'中央・総武線各停','JR-East.KeihinTohokuNegishi':'京浜東北線'};
+const OPER={Tobu:'東武線',Seibu:'西武線',Keio:'京王線',Tokyu:'東急線',Odakyu:'小田急線',Keisei:'京成線',Keikyu:'京急線',TokyoMetro:'東京メトロ',Toei:'都営線',Sotetsu:'相鉄線'};
+const cjk=/[\u3040-\u30ff\u3400-\u9fff々〆]/;
+// 「池袋 Ikebukuro」→「池袋」。日本語が無い名前はそのまま
+const ja=s=>{s=String(s||'').trim();if(!cjk.test(s))return s;return s.split(/\s+/).filter(x=>cjk.test(x)||/^(F|TJ|S-TRAIN|THライナー)$/.test(x)).join(' ')||s};
+const lineKey=s=>{const m=/([A-Z][A-Za-z-]*)\.([A-Z]\w*)\./.exec(s||'');return m?[m[1],m[2]]:null};
+function lineName(l){
+ if(cjk.test(l.routeName||''))return ja(l.routeName);
+ for(const s of[l.from?.id,l.tripId,l.to?.id]){const k=lineKey(String(s||'').replace(/odpt\.\w+:/g,''));if(k&&LINES[k.join('.')])return LINES[k.join('.')]}
+ const k=lineKey(l.tripId);return k&&OPER[k[0]]||l.routeName||'電車'}
+function bound(l){
+ let h=l.headsign||'',type=ja(l.trainType||'');
+ const m=/^[(（]([^)）]+)[)）]\s*(.*)$/.exec(h);if(m){type=ja(m[1]);h=m[2]}
+ h=ja(h);if(type&&h.startsWith(type+' '))h=h.slice(type.length+1);
+ return{type,dest:h.replace(/行き?$/,'')}}
+const isExp=t=>/特急|ライナー|TRAIN|Liner|エクスプレス|新幹線/.test(t)&&!/^(快速|通勤|準)特急/.test(t);
+const col=c=>/^#?[0-9a-f]{6}$/i.test(c||'')?'#'+c.replace('#',''):'#6b7a90';
+const km=(a,b)=>Math.hypot((a.lat-b.lat)*111,(a.lon-b.lon)*90.3);
+
+const sugCache=new Map();
+async function suggest(q){
+ q=q.trim().replace(/駅$/,'');if(!q)return[];
+ if(sugCache.has(q))return sugCache.get(q);
+ const r=await getJSON(API+'locations/suggest?limit=40&q='+encodeURIComponent(q)),g=[];
+ for(const s of r.stations||[]){if(s.kind!='station'||!s.lat)continue;
+  const name=ja(s.name),e=g.find(x=>x.name==name&&km(x,s)<1.2),k=lineKey(s.id.replace(/^.*odpt\.Station:/,'')),
+   ln=k&&LINES[k.join('.')]||(cjk.test(s.feedName)&&!/分割|由来|Operator/.test(s.feedName)?s.feedName:/東武|西武|京王|東急|小田急|京成|京急/.exec(s.feedName)?.[0]||'');
+  if(e){if(ln&&!e.lines.includes(ln))e.lines.push(ln);e.w+=s.weight||0;if((s.weight||0)>e.top){e.top=s.weight;e.lat=s.lat;e.lon=s.lon}}
+  else g.push({name,lat:s.lat,lon:s.lon,lines:ln?[ln]:[],w:s.weight||0,top:s.weight||0})}
+ const sc=x=>(x.name==q?0:x.name.startsWith(q)?1e3:2e3)+Math.min(900,km(x,IKE))-Math.min(60,x.w/4);
+ g.sort((a,b)=>sc(a)-sc(b));const out=g.slice(0,7);
+ sugCache.set(q,out);return out}
+
+for(const k of['from','to']){const inp=$(k),box=$('sug-'+k);let seq=0,timer,list=[];
+ const close=()=>{box.hidden=true;inp.setAttribute('aria-expanded',false)};
+ const pick=s=>{T[k]={name:s.name,lat:s.lat,lon:s.lon};inp.value=s.name;close();inp.blur();T.open=0;plan()};
+ const look=async()=>{const n=++seq,q=inp.value;if(!q.trim())return close();
+  try{const r=await suggest(q);if(n!=seq||document.activeElement!=inp)return;list=r;
+   box.innerHTML=r.length?r.map((s,i)=>`<button type="button" data-i="${i}"><b>${esc(s.name)}</b><span>${esc(s.lines.slice(0,5).join('、'))||(km(s,IKE)>90?'関東の外の駅':'')}</span></button>`).join(''):'<p>見つかりません。漢字かひらがなで入れてください。</p>'}
+  catch{if(n!=seq)return;box.innerHTML='<p>駅の一覧を読み込めませんでした。通信を確かめて、もう一度入れてください。</p>'}
+  box.hidden=false;inp.setAttribute('aria-expanded',true)};
+ inp.addEventListener('focus',()=>inp.select());
+ inp.addEventListener('input',e=>{clearTimeout(timer);if(!e.isComposing||/[ぁ-ん一-龠]$/.test(inp.value))timer=setTimeout(look,280)});
+ inp.addEventListener('compositionend',()=>{clearTimeout(timer);timer=setTimeout(look,200)});
+ inp.addEventListener('keydown',async e=>{if(e.key=='Escape')close();if(e.key=='Enter'&&!e.isComposing){e.preventDefault();clearTimeout(timer);seq++;try{const r=await suggest(inp.value);if(r[0])pick(r[0])}catch{look()}}});
+ inp.addEventListener('blur',()=>setTimeout(()=>{seq++;close();if(T[k])inp.value=T[k].name},220));
+ box.addEventListener('pointerdown',e=>e.preventDefault());
+ box.addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(list[b.dataset.i])})}
+
+function shape(j,from,to){
+ let legs=j.legs.map(l=>({...l,dep:Math.floor(l.departureSecs/60),arr:Math.ceil(l.arrivalSecs/60)}));
+ if(!legs.some(l=>l.kind=='transit'))return null;
+ while(legs[0].kind!='transit')legs.shift();while(legs.at(-1).kind!='transit')legs.pop();
+ legs=legs.filter(l=>l.kind=='transit').map(l=>({line:lineName(l),...bound(l),color:col(l.color),a:ja(l.from.name),b:ja(l.to.name),pc:l.from.platformCode,dep:l.dep,arr:l.arr}));
+ const same=(x,y)=>x.replace(/[（(].*$/,'')==y.replace(/[（(].*$/,'');
+ const f=legs[0],e=legs.at(-1);
+ const w0=same(f.a,from.name)?0:Math.max(1,Math.ceil((j.accessWalkSecs||0)/60)),w1=same(e.b,to.name)?0:Math.max(1,Math.ceil((j.egressWalkSecs||0)/60));
+ return{legs,w0,w1,d:f.dep-w0,e:e.arr+w1,m:e.arr+w1-f.dep+w0,x:legs.length-1,ic:j.fare?.ic??j.fare?.ticket,icn:j.fare?.ic!=null}}
+let planSeq=0;const planCache=new Map();
+async function plan(force){
+ store.set('train',{from:T.from,to:T.to});form();
+ const n=++planSeq;T.res=null;
+ if(!T.from||!T.to)return trips();
+ if(T.from.name==T.to.name&&km(T.from,T.to)<1.2){T.res={same:1};return trips()}
+ const now=jst(),day=T.mode=='now'?now.day:T.day||now.day,time=T.mode=='now'?hm(now.min).padStart(5,'0'):T.time||'12:00';
+ const q=new URLSearchParams({from:`geo:${T.from.lat},${T.from.lon}`,to:`geo:${T.to.lat},${T.to.lon}`,fromLabel:T.from.name,toLabel:T.to.name,type:T.mode=='now'?'departure':T.mode,date:ymd(day),time,avoidModes:'bus',numItineraries:T.mode=='last'?3:6});
+ const u=API+'plan?'+q;T.at={day,time};T.loading=1;trips();
+ try{let r=!force&&planCache.get(u);if(!r){r=await getJSON(u,25000);planCache.set(u,r)}
+  if(n!=planSeq)return;
+  const seen=new Set();let a=(r.journeys||[]).map(j=>shape(j,T.from,T.to)).filter(j=>{if(!j)return 0;const k=j.legs.map(l=>l.line+l.dep+l.arr).join();return!seen.has(k)&&seen.add(k)});
+  a.sort(T.mode=='arrival'||T.mode=='last'?(x,y)=>y.d-x.d||x.e-y.e:(x,y)=>x.e-y.e||y.d-x.d);
+  T.res={a};
+  if(a.length){const f=store.get('recent',[]).filter(r=>r.from.name!=T.from.name||r.to.name!=T.to.name);f.unshift({from:T.from,to:T.to});store.set('recent',f.slice(0,8));favs()}
+ }catch(e){if(n!=planSeq)return;T.res={err:e.status==429?'短い時間に何度も調べたため、少しの間使えません。1分ほど待って「更新」を押してください。':navigator.onLine===false?'電波が届いていないようです。つながったら「更新」を押してください。':'電車の時刻を取れませんでした。もう一度「更新」を押すか、下のYahoo!で調べてください。'}}
+ T.loading=0;trips()}
+const yahoo=()=>{const[y,m,d]=T.at.day.split('-'),t={now:1,departure:1,arrival:4,last:2}[T.mode];return'https://transit.yahoo.co.jp/search/result?'+new URLSearchParams({from:T.from.name,to:T.to.name,y,m,d,hh:T.at.time.slice(0,2),m1:T.at.time[3],m2:T.at.time[4],type:t})};
+function trips(){
+ const R=T.res,has=T.from&&T.to;$('again').hidden=!has;
+ $('rt').textContent=has?`${T.from.name}から${T.to.name}`:'到着駅を入れてください';
+ const md=T.at?`${+T.at.day.slice(5,7)}月${+T.at.day.slice(8)}日`:'';
+ $('rn').textContent=!has||!T.at?'駅名を入れると候補が出ます。':T.mode=='now'?`今（${hm(mins(T.at.time))}）から、早く着く順`:T.mode=='departure'?`${md} ${hm(mins(T.at.time))}より後に出る、早く着く順`:T.mode=='arrival'?`${md} ${hm(mins(T.at.time))}までに着く、遅く出られる順`:`${md}の終電`;
+ const y=has&&T.at?`<p class="links"><a class="pill" target="_blank" rel="noopener" href="${esc(yahoo())}">同じ条件をYahoo!で見る</a></p>`:'';
+ if(!has){$('trips').innerHTML='';return}
+ if(T.loading||!R){$('trips').innerHTML='<p class="msg">調べています</p>';return}
+ if(R.same){$('trips').innerHTML='<p class="msg">出発と到着が同じ駅です。</p>';return}
+ if(R.err||!R.a.length){$('trips').innerHTML=`<div class="msg" role="status">${esc(R.err||'この条件で乗れる電車が見つかりませんでした。')}</div>${y}`;return}
+ const a=R.a,fast=Math.min(...a.map(j=>j.m)),fi=a.length>1?a.findIndex(j=>j.m==fast):-1;
+ $('trips').innerHTML=a.map((j,i)=>{const o=T.open===i,f=j.legs[0],pf=platform(f);let bar='',p=null;
+  for(const l of j.legs){if(p!=null&&l.dep>p)bar+=`<s style="flex:${l.dep-p};background:var(--line)"></s>`;bar+=`<s style="flex:${Math.max(1,l.arr-l.dep)};background:${l.color}"></s>`;p=l.arr}
+  return`<div class="trip"><button class="sum" data-i="${i}" aria-expanded="${o}"><b>${hm(j.d)}<i>→</i>${hm(j.e)}</b><span class="m">${j.m}分</span><span>${j.legs.map(l=>esc(l.line)).join('、')}${pf?`　<i class="nb">${esc(pf.t)}</i>`:''}</span><span class="r">${i==fi?'<span class="tag">速い</span> ':''}${j.x?`乗換${j.x}回`:'乗換なし'}</span><span class="bar">${bar}</span></button>${o?detail(j):''}</div>`}).join('')+
+  `<p class="note" style="margin-top:12px">番線が出ていない駅や、乗る電車ごとの番線は、Yahoo!の同じ条件の画面で確かめられます。</p>`+y}
+const pkey=l=>[l.a,l.line,l.b].join('|');
+function platform(l){const own=store.get('pf',{})[pkey(l)];if(own)return{t:own+'番線',mine:1};if(l.pc)return{t:l.pc+'番線'};const p=PLATFORM(l.a,l.line,l.b,isExp(l.type));return p?{t:p+'番線'}:null}
+function detail(j){let h='';
+ if(j.w0)h+=`<div class="stn"><time>${hm(j.d)}</time><i class="dot"></i><strong>${esc(T.from.name)}</strong></div><div class="run walk"><small>${j.w0}分</small><i></i><div><span>${esc(j.legs[0].a)}まで歩く</span></div></div>`;
+ j.legs.forEach((l,i)=>{const n=j.legs[i+1],pf=platform(l),k=esc(pkey(l)),ed=T.edit==pkey(l);
+  h+=`<div class="stn" style="--c:${l.color}"><time>${hm(l.dep)}</time><i class="dot"></i><div><strong>${esc(l.a)}</strong>${pf?`<button class="pf${pf.mine?' mine':''}" data-pf="${k}" aria-label="${esc(pf.t)}。押すと書き直せます">${esc(pf.t)}</button>`:`<button class="pfq" data-pf="${k}">番線を書いておく</button>`}</div></div>`+
+  (ed?`<div class="pfe"><input id="pfv" inputmode="numeric" maxlength="8" placeholder="例：5" aria-label="${esc(l.a)}の番線" value="${esc((store.get('pf',{})[pkey(l)])||'')}"><button class="pill" data-save="${k}">保存</button><span class="note" style="margin:0">次からこの区間に出ます。空で保存すると消えます。</span></div>`:'')+
+  `<div class="run" style="--c:${l.color}"><small>${l.arr-l.dep}分</small><i></i><div><em>${esc(l.line)}</em><span>${esc([l.type,l.dest&&l.dest+'行'].filter(Boolean).join(' '))}</span></div></div><div class="stn" style="--c:${l.color}"><time>${hm(l.arr)}</time><i class="dot"></i><strong>${esc(l.b)}</strong></div>`;
+  if(n){const np=platform(n);h+=`<div class="run walk"><small>${n.dep-l.arr}分</small><i></i><div><span>${n.a!=l.b?esc(n.a)+'へ歩いて、':''}${np?esc(np.t)+'へ':''}乗り換え</span></div></div>`}});
+ if(j.w1)h+=`<div class="run walk"><small>${j.w1}分</small><i></i><div><span>歩く</span></div></div><div class="stn"><time>${hm(j.e)}</time><i class="dot"></i><strong>${esc(T.to.name)}</strong></div>`;
+ return`<div class="leg">${h}<p class="note" style="margin:8px 0 0">運賃：${j.ic!=null?`${j.icn?'IC ':'きっぷ '}${j.ic}円`:'この経路の運賃は、無料のデータに入っていません'}</p></div>`}
+function form(){for(const k of['from','to'])if(document.activeElement!=$(k))$(k).value=T[k]?.name||'';$('day').value=T.day;$('time').value=T.time;$('when').hidden=T.mode=='now';$('ltime').hidden=T.mode=='last';document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==T.mode))}
+function favs(){$('fav').innerHTML=store.get('recent',[]).map((r,i)=>`<button data-i="${i}">${esc(r.from.name)} → ${esc(r.to.name)}</button>`).join('')}
+$('fav').onclick=e=>{const b=e.target.closest('button'),r=b&&store.get('recent',[])[b.dataset.i];if(r){T.from=r.from;T.to=r.to;T.open=0;plan()}};
+$('seg').onclick=e=>{const m=e.target.dataset.m;if(m){if(T.mode=='now'){const n=jst();T.day=n.day;T.time=hm(n.min).padStart(5,'0')}T.mode=m;T.open=0;plan()}};
+let wt;for(const k of['day','time'])$(k).addEventListener('change',e=>{if(!e.target.value)return;T[k]=e.target.value.slice(0,10);T.open=0;clearTimeout(wt);wt=setTimeout(plan,500)});
+$('swap').onclick=()=>{[T.from,T.to]=[T.to,T.from];T.open=0;plan()};
+$('again').onclick=()=>plan(true);
+function savePf(k){const v=$('pfv').value.trim().replace(/番線?$/,'').normalize('NFKC'),o=store.get('pf',{});if(v)o[k]=v;else delete o[k];store.set('pf',o);T.edit=null;trips()}
+$('trips').onclick=e=>{const b=e.target.closest('.sum'),p=e.target.closest('[data-pf]'),s=e.target.closest('[data-save]');
+ if(s)return savePf(s.dataset.save);
+ if(p){T.edit=T.edit==p.dataset.pf?null:p.dataset.pf;trips();$('pfv')?.focus();return}
+ if(b){const i=+b.dataset.i;T.open=T.open===i?-1:i;T.edit=null;trips();document.querySelector(`.sum[data-i="${i}"]`).focus({preventScroll:true})}};
+$('trips').addEventListener('keydown',e=>{if(e.target.id=='pfv'&&e.key=='Enter'&&!e.isComposing)savePf(T.edit)});
+
+/* ---------- バス ---------- */
+const EAST={lat:35.72985,lon:139.71275};
+const B={me:null,ref:EAST,geo:'none',idx:null,poles:[],kok:null,sel:null,open:null,dest:'',max:8,err:null};
+let map,layer,meMark;const tiles=new Map(),G=100;
+const mtr=p=>km(p,B.ref)*1000,walk=m=>Math.max(1,Math.round(m*1.25/80));
+function initMap(){
+ map=L.map('map',{zoomControl:false,attributionControl:true}).setView([B.ref.lat,B.ref.lon],17);map.attributionControl.setPrefix(false);
+ L.control.zoom({position:'topright',zoomInTitle:'拡大',zoomOutTitle:'縮小'}).addTo(map);
+ L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:19,maxNativeZoom:18,minZoom:11,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(map);
+ layer=L.layerGroup().addTo(map);
+ map.on('moveend',()=>{const c=map.getCenter();$('here').hidden=km({lat:c.lat,lon:c.lng},B.ref)<.35});
+ map.on('click',()=>{if(B.sel){B.sel=null;pins()}})}
+async function loadIndex(){if(B.idx)return;const q='?v='+ymd(jst().day);
+ B.idx=await getJSON('data/index.json'+q);
+ B.kok=await getJSON('data/kokusai.json?v='+B.idx.gen).catch(()=>({stops:[]}));
+ $('fdate').textContent=`都営バスの時刻は${B.idx.gen.slice(0,4)}年${+B.idx.gen.slice(4,6)}月${+B.idx.gen.slice(6,8)}日に取り込んだものです。毎週、自動で新しくなります。`}
+async function around(c){
+ const x=Math.floor(c.lon*G),y=Math.floor(c.lat*G),j=[];
+ for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const k=`${x+a}_${y+b}`;if(!B.idx.tiles.includes(k))continue;
+  if(!tiles.has(k))tiles.set(k,getJSON(`data/t/${k}.json?v=${B.idx.gen}`).catch(e=>{tiles.delete(k);throw e}));j.push(tiles.get(k))}
+ return(await Promise.all(j)).flat()}
+async function search(ref,fit=true){
+ B.ref=ref;B.max=8;B.open=null;B.sel=null;$('here').hidden=true;
+ if(fit)map.setView([ref.lat,ref.lon],Math.max(16,map.getZoom()));
+ try{await loadIndex();B.poles=await around(ref);B.err=null}catch{B.poles=[];B.err='バスの時刻を読み込めませんでした。通信を確かめて、「現在地」を押してください。'}
+ bus()}
+// きょうと、日付をまたいだ前の日の便から、これから出る時刻を出す
+function nexts(r,all){const n=jst(),out=[];
+ for(const[add,off]of[[-1,1440],[0,0]]){const day=ymd(jst(add).day);for(const s of B.idx.dates[day]||[])for(const m of r.d[s]||[])if(all?off==0:m-off>=n.min)out.push(m-off)}
+ return out.sort((a,b)=>a-b)}
+const known=()=>!!B.idx?.dates[ymd(jst().day)];
+const dark=c=>{const v=parseInt(c.slice(1),16);return(.299*(v>>16)+.587*(v>>8&255)+.114*(v&255))>135};
+const lab=p=>{const s=String(p.p||'').normalize('NFKC').replace(/^0+(?=\d)/,'').replace(/のりば|番/g,'');return s.length<=3?s:''};
+const hit=(s,q)=>s.normalize('NFKC').replace(/ヶ/g,'ケ').includes(q);
+function listed(){const q=B.dest.trim().normalize('NFKC').replace(/ヶ/g,'ケ').replace(/駅$/,'');
+ return B.poles.map(p=>({p,m:mtr(p),r:p.r.filter(r=>!q||hit(r.h,q)||r.v.some(v=>hit(v[0],q))).map(r=>({r,t:nexts(r)})).sort((a,b)=>(a.t[0]??9e3)-(b.t[0]??9e3))}))
+ .filter(x=>x.r.length&&x.m<1600&&x.r.some(r=>r.t.length||!q)).sort((a,b)=>a.m-b.m)}
+let shown=[];
+function pay(r){const pre=r.p!=0;return{t:pre?'先払い':'後払い',c:pre?'':'b',s:pre?`前のドアから乗って、先に払う${r.y?`（大人${r.y}円）`:''}`:'後ろのドアから乗って、降りるときに払う。整理券があれば取る'}}
+function bus(){
+ const q=B.dest.trim(),src=B.ref===B.me?'現在地':B.ref===EAST?'池袋駅東口':'地図の中心';
+ $('bt').textContent=B.ref===B.me?'近いのりば':src+'に近いのりば';
+ const a=B.err?[]:listed();shown=a.slice(0,B.max);
+ $('bn').textContent=B.err?'':`${src}から近い順。都営バスの時刻表どおりの時刻です（遅れは入っていません）`;
+ let h='';
+ if(B.err)h=`<p class="msg" role="status">${B.err}</p>`;
+ else if(!known())h='<p class="msg">きょうの時刻表がデータに入っていません。時刻の自動更新が止まっているようです。</p>';
+ else if(!a.length)h=`<p class="msg">${q?`「${esc(q)}」へ乗り換えなしで行ける都営バスは、近くに見つかりません。文字を短くするか、地図を動かして探してください。`:'歩いて行ける所に都営バスののりばがありません。地図を動かすと、ほかの場所を探せます。'}</p>`;
+ $('stops').innerHTML=h||shown.map(stopRow).join('');
+ $('moreb').hidden=!!h||a.length<=B.max;koku();pins()}
+function stopRow(x){const p=x.p,on=B.sel==p.i,n=jst().min;
+ return`<div class="stop${on?' on':''}" id="s-${esc(p.i)}"><button class="sh" data-p="${esc(p.i)}"><span class="no">${esc(lab(p)||'バス').replace('バス','<small style="font-size:13px">バス</small>')}</span><span><strong>${esc(p.n)}</strong><span>約${Math.max(10,Math.round(x.m/10)*10)}m・歩いて${walk(x.m)}分${lab(p)?`・${esc(lab(p))}番のりば`:''}</span></span></button>`+
+ x.r.map(({r,t})=>{const k=p.i+'~'+r.k,o=B.open==k,w=t[0]-n,py=pay(r);
+ return`<button class="sb" data-k="${esc(k)}" aria-expanded="${o}"><span><strong>${esc(r.h)}</strong><span class="rt" style="--c:${r.c};--rt:${dark(r.c)?'#111':'#fff'}">${esc(r.s)}</span><span class="tag">${py.t}</span></span><span class="nx">${t.length?`<b>${hm(t[0])}</b><small>${w<1?'まもなく':w<60?`あと${w}分`:`${Math.floor(w/60)}時間${w%60}分後`}</small>`:'<small>きょうは終了</small>'}</span></button>`+(o?more(r,t,py):'')}).join('')+'</div>'}
+function more(r,t,py){const q=B.dest.trim().normalize('NFKC');
+ return`<div class="more"><p class="pay"><mark class="${py.c}">${py.t}</mark>${esc(py.s)}</p><ul class="times" aria-label="次の発車">${t.slice(0,8).map(m=>`<li>${hm(m)}</li>`).join('')}</ul><p class="note">止まる所と、かかる時間（時刻表の目安）</p><ul class="via" style="--c:${r.c}">${r.v.map(v=>`<li class="${q&&hit(v[0],q)?'hit':''}">${esc(v[0])}<span>${v[1]}分</span></li>`).join('')}</ul></div>`}
+function kokuNear(){return(B.kok?.stops||[]).map(s=>({...s,m:mtr(s)})).filter(s=>s.m<1200).sort((a,b)=>a.m-b.m)}
+function koku(){const a=kokuNear(),names=[];const l=a.filter(s=>!names.includes(s.n)&&names.push(s.n)).slice(0,4);
+ $('kn').textContent='時刻は公式ページで見ます（会社のデータに使用条件があり、このアプリには載せられません）。'+(l.length?'停留所の名前を押すとコピーされるので、公式ページの検索に貼り付けられます。':B.kok?.stops?.length?'近くに国際興業の停留所は見つかりません。':'');
+ $('kstops').innerHTML=l.map(s=>`<div class="stop${B.sel==s.i?' on':''}" id="s-${esc(s.i)}"><button class="sh" data-c="${esc(s.n)}" data-p="${esc(s.i)}"><span class="no k">国</span><span><strong>${esc(s.n)}</strong><span>約${Math.max(10,Math.round(s.m/10)*10)}m・歩いて${walk(s.m)}分${s.r?.length?'・'+esc(s.r.slice(0,6).join('、')):''}</span></span></button></div>`).join('')}
+function pin(o,txt,cls,on,label,alt){const w=Math.max(34,18+txt.length*10);
+ return L.marker([o.lat,o.lon],{icon:L.divIcon({className:`pin ${cls}${on?' on':''}`,html:esc(txt)+(on?`<em>${esc(label)}</em>`:''),iconSize:[w,34],iconAnchor:[w/2,42]}),alt,title:alt,zIndexOffset:on?1000:cls?-50:0,keyboard:true}).on('click',()=>select(o.i,true))}
+function pins(){if(!map)return;layer.clearLayers();
+ for(const s of kokuNear().slice(0,40))pin(s,'国','k',B.sel==s.i,s.n+'（国際興業）',s.n+' 国際興業').addTo(layer);
+ for(const x of B.err?[]:listed().slice(0,40)){const f=x.r[0];pin(x.p,lab(x.p)||'バス','',B.sel==x.p.i,f.t.length?`${f.r.h} ${hm(f.t[0])}`:x.p.n,`${x.p.n} ${f.r.h}`).addTo(layer)}
+ if(B.me){meMark=L.marker([B.me.lat,B.me.lon],{icon:L.divIcon({className:'me',iconSize:[22,22]}),interactive:false,zIndexOffset:-100,alt:'現在地'}).addTo(layer)}}
+function select(i,scroll){B.sel=i;const k=listed().findIndex(x=>x.p.i==i);if(k>=B.max)B.max=k+1;bus();
+ const el=document.getElementById('s-'+i);if(scroll)el?.scrollIntoView({block:'nearest',behavior:'smooth'});
+ const o=B.poles.find(p=>p.i==i)||B.kok?.stops.find(s=>s.i==i);if(o&&!map.getBounds().pad(-.18).contains([o.lat,o.lon]))map.panTo([o.lat,o.lon])}
+$('stops').onclick=e=>{const s=e.target.closest('.sh'),b=e.target.closest('.sb');if(s){select(s.dataset.p);$('map').scrollIntoView({block:'nearest',behavior:'smooth'})}
+ if(b){const k=b.dataset.k;B.open=B.open==k?null:k;B.sel=k.split('~')[0];bus();document.querySelector(`.sb[data-k="${CSS.escape(k)}"]`)?.focus({preventScroll:true})}};
+$('kstops').onclick=async e=>{const s=e.target.closest('.sh');if(!s)return;let ok=0;try{await navigator.clipboard.writeText(s.dataset.c);ok=1}catch{}select(s.dataset.p);$('kn').textContent=ok?`「${s.dataset.c}」をコピーしました。下の公式ページを開いて、検索欄に貼り付けてください。`:`「${s.dataset.c}」を、下の公式ページの検索欄に入れてください。`};
+$('moreb').onclick=()=>{B.max+=8;bus()};
+let dt;$('dest').addEventListener('input',e=>{clearTimeout(dt);dt=setTimeout(()=>{B.dest=e.target.value;B.open=null;B.max=8;bus()},250)});
+$('dest').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.isComposing)e.target.blur()});
+$('here').onclick=()=>{const c=map.getCenter();search({lat:c.lat,lon:c.lng},false)};
+const GEO={
+ wait:'<p>現在地を調べています。iPhoneに確認が出たら「許可」を押してください。</p>',
+ denied:'<p><b>現在地が使えない設定になっています。</b>今は池袋駅東口の周りを出しています。使うには、iPhoneの設定で次のようにします。</p><ol><li>「設定」を開き、「プライバシーとセキュリティ」、「位置情報サービス」の順に進む</li><li>位置情報サービスをオンにし、一覧の「SafariのWebサイト」を「使用中のみ」にする</li><li>この画面に戻り、「現在地」を押す</li></ol>',
+ fail:'<p>現在地を取れませんでした。空の見える所で、もう一度「現在地」を押してください。今は池袋駅東口の周りを出しています。</p>',
+ none:'<p>この端末では現在地を使えません。地図を動かして探してください。</p>',
+ far:'<p>今いる所の近くに都営バスがないため、池袋駅東口の周りを出しています。</p>'};
+function geoMsg(k){B.geo=k;$('geo').hidden=!GEO[k];$('geo').innerHTML=GEO[k]||''}
+function locate(){
+ if(!navigator.geolocation){geoMsg('none');return search(B.ref)}
+ geoMsg('wait');
+ navigator.geolocation.getCurrentPosition(async p=>{geoMsg('ok');B.me={lat:p.coords.latitude,lon:p.coords.longitude};await search(B.me)},
+  e=>{geoMsg(e.code==1?'denied':'fail');if(!B.poles.length)search(EAST)},{enableHighAccuracy:true,timeout:12000,maximumAge:20000})}
+$('gps').onclick=locate;
+
+/* ---------- 画面の切り替え ---------- */
+function tab(t){for(const k of['train','bus']){$(k).hidden=t!=k;$('tab-'+k).setAttribute('aria-selected',t==k)}store.set('tab',t);
+ if(t=='bus'){if(!map){initMap();search(EAST);locate()}else map.invalidateSize()}}
+$('tab-train').onclick=()=>tab('train');$('tab-bus').onclick=()=>tab('bus');
+// 開きっぱなしでも時刻が古くならないようにする
+let last=jst().min;
+setInterval(()=>{const n=jst().min;if(n!=last&&!document.hidden){last=n;if(!$('bus').hidden&&B.idx)bus()}},5000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const n=jst().min;if(n==last)return;last=n;
+ if(!$('bus').hidden){if(B.geo=='ok')locate();else bus()}else if(T.mode=='now'&&T.to&&!T.edit)plan()});
+form();favs();if(T.to)plan();else trips();tab(store.get('tab','train'));
