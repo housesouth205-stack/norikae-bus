@@ -36,6 +36,9 @@ const col=c=>/^#?[0-9a-f]{6}$/i.test(c||'')?'#'+c.replace('#',''):'#6b7a90';
 const km=(a,b)=>Math.hypot((a.lat-b.lat)*111,(a.lon-b.lon)*90.3);
 
 const sugCache=new Map();
+// 同じ名前の駅を見分けるため、東京から遠い駅には、いちばん近い県庁所在地の県名を付ける（目安）
+const PREF='北海道43.06,141.35|青森40.82,140.74|岩手39.7,141.15|宮城38.27,140.87|秋田39.72,140.1|山形38.24,140.36|福島37.75,140.47|茨城36.34,140.45|栃木36.57,139.88|群馬36.39,139.06|千葉35.6,140.12|神奈川35.45,139.64|新潟37.9,139.02|富山36.7,137.21|石川36.59,136.63|福井36.07,136.22|山梨35.66,138.57|長野36.65,138.18|岐阜35.39,136.72|静岡34.98,138.38|愛知35.18,136.91|三重34.73,136.51|滋賀35,135.87|京都35.02,135.76|大阪34.69,135.52|兵庫34.69,135.18|奈良34.69,135.83|和歌山34.23,135.17|鳥取35.5,134.24|島根35.47,133.05|岡山34.66,133.93|広島34.4,132.46|山口34.19,131.47|徳島34.07,134.56|香川34.34,134.04|愛媛33.84,132.77|高知33.56,133.53|福岡33.61,130.42|佐賀33.25,130.3|長崎32.74,129.87|熊本32.79,130.74|大分33.24,131.61|宮崎31.91,131.42|鹿児島31.56,130.56|沖縄26.21,127.68'.split('|').map(x=>{const m=/^(\D+)([\d.]+),([\d.]+)$/.exec(x);return{n:m[1],lat:+m[2],lon:+m[3]}});
+const area=s=>km(s,IKE)<60?'':PREF.reduce((a,b)=>km(s,b)<km(s,a)?b:a).n+'のあたり';
 async function suggest(q){
  q=q.trim().replace(/駅$/,'');if(!q)return[];
  if(sugCache.has(q))return sugCache.get(q);
@@ -54,7 +57,7 @@ function picker(inp,box,cur,onpick){let seq=0,timer,list=[];
  const pick=s=>{const o={name:s.name,lat:s.lat,lon:s.lon};inp.value=s.name;close();inp.blur();onpick(o)};
  const look=async()=>{const n=++seq,q=inp.value;if(!q.trim())return close();
   try{const r=await suggest(q);if(n!=seq||document.activeElement!=inp)return;list=r;
-   box.innerHTML=r.length?r.map((s,i)=>`<button type="button" data-i="${i}"><b>${esc(s.name)}</b><span>${esc(s.lines.slice(0,5).join('、'))}</span></button>`).join(''):'<p>見つかりません。漢字かひらがなで入れてください。</p>'}
+   box.innerHTML=r.length?r.map((s,i)=>`<button type="button" data-i="${i}"><b>${esc(s.name)}</b><span>${esc([...s.lines.slice(0,5),area(s)].filter(Boolean).join('、'))}</span></button>`).join(''):'<p>見つかりません。漢字かひらがなで入れてください。</p>'}
   catch{if(n!=seq)return;box.innerHTML='<p>駅の一覧を読み込めませんでした。通信を確かめて、もう一度入れてください。</p>'}
   box.hidden=false;inp.setAttribute('aria-expanded',true)};
  inp.addEventListener('focus',()=>inp.select());
@@ -69,11 +72,12 @@ for(const k of['from','to'])picker($(k),$('sug-'+k),()=>T[k]?.name??$(k).value,o
 function shape(j,from,to){
  let legs=j.legs.map(l=>({...l,dep:Math.floor(l.departureSecs/60),arr:Math.ceil(l.arrivalSecs/60)}));
  if(!legs.some(l=>l.kind=='transit'))return null;
- while(legs[0].kind!='transit')legs.shift();while(legs.at(-1).kind!='transit')legs.pop();
+ let ws=j.accessWalkSecs||0,we=j.egressWalkSecs||0;const wt=l=>l.arrivalSecs-l.departureSecs;
+ while(legs[0].kind!='transit')ws+=wt(legs.shift());while(legs.at(-1).kind!='transit')we+=wt(legs.pop());
  legs=legs.filter(l=>l.kind=='transit').map(l=>({line:lineName(l),...bound(l),color:col(l.color),a:ja(l.from.name),b:ja(l.to.name),pc:l.from.platformCode,dep:l.dep,arr:l.arr}));
  const bare=x=>x.replace(/[（(].*$/,'').replace(/(?!^)駅$/,''),same=(x,y)=>bare(x)==bare(y);
  const f=legs[0],e=legs.at(-1);
- const w0=same(f.a,from.name)?0:Math.max(1,Math.ceil((j.accessWalkSecs||0)/60)),w1=same(e.b,to.name)?0:Math.max(1,Math.ceil((j.egressWalkSecs||0)/60));
+ const w0=same(f.a,from.name)?0:Math.max(1,Math.ceil(ws/60)),w1=same(e.b,to.name)?0:Math.max(1,Math.ceil(we/60));
  return{legs,w0,w1,d:f.dep-w0,e:e.arr+w1,m:e.arr+w1-f.dep+w0,x:legs.length-1,ic:j.fare?.ic??j.fare?.ticket,icn:j.fare?.ic!=null,sf:j.legs.some(l=>SHIN[l.feedIds?.[0]])}}
 let planSeq=0;const planCache=new Map();
 async function plan(force){
@@ -87,6 +91,8 @@ async function plan(force){
  try{let r=!force&&planCache.get(u);if(!r){r=await getJSON(u,25000);planCache.set(u,r)}
   if(n!=planSeq)return;
   const seen=new Set();let a=(r.journeys||[]).map(j=>shape(j,T.from,T.to)).filter(j=>{if(!j)return 0;const k=j.legs.map(l=>l.line+l.dep+l.arr).join();return!seen.has(k)&&seen.add(k)});
+  // 乗り換えが少なくて、着くのもほとんど変わらない行き方があれば、手間の多いほうは出さない
+  a=a.filter(j=>!a.some(k=>k.x<j.x&&k.d>=j.d-5&&k.e<=j.e+6*(j.x-k.x)));
   a.sort(T.mode=='arrival'||T.mode=='last'?(x,y)=>y.d-x.d||x.e-y.e:(x,y)=>x.e-y.e||y.d-x.d);
   T.res={a};
   if(a.length){const f=store.get('recent',[]).filter(r=>r.from.name!=T.from.name||r.to.name!=T.to.name);f.unshift({from:T.from,to:T.to});store.set('recent',f.slice(0,8));favs()}

@@ -24,21 +24,20 @@ jobs:
       - run: |
           cd site && python3 - <<'P'
           import json,zipfile,math
-          z=zipfile.ZipFile('/tmp/sample.zip','w',zipfile.ZIP_DEFLATED)
+          z=zipfile.ZipFile('/tmp/sample.zip','w',zipfile.ZIP_LZMA)
           for f in ('data/index.json','data/n/index.json','sources.html'): z.write(f)
           import os
           C={'札幌':(43.0686,141.3508),'仙台':(38.2601,140.8824),'名古屋':(35.1709,136.8815),'広島':(34.3978,132.4752),'熊本':(32.79,130.689),'京都':(34.9858,135.7588),'池袋':(35.7295,139.7136),'佐賀':(33.2642,130.2976),'高知':(33.5672,133.5436)}
           s=set()
           for la,lo in C.values():
-            for a in range(-2,3):
-              for b in range(-2,3):
+            for a in range(-1,2):
+              for b in range(-1,2):
                 s.add(f'data/n/t/{math.floor(lo*50)+a}_{math.floor(la*50)+b}.json'); s.add(f'data/n/c/{(math.floor(lo*50)+a)//50}_{(math.floor(la*50)+b)//50}.json')
           for f in s:
             if os.path.exists(f): z.write(f)
-          for f in os.listdir('data/t'): z.write('data/t/'+f)
+          for a in range(-2,3):
+            for b in range(-2,3):
+              f=f'data/t/{13971+a}_{3572+b}.json'
+              if os.path.exists(f): z.write(f)
           P
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sample
-          path: /tmp/sample.zip
-          retention-days: 3
+      - run: echo SAMPLE_BEGIN; base64 -w 4000 /tmp/sample.zip; echo SAMPLE_END; ls -l /tmp/sample.zip
