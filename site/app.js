@@ -126,7 +126,7 @@ function detail(j){let h='';
   `<div class="run" style="--c:${l.color}"><small>${l.arr-l.dep}分</small><i></i><div><em>${esc(l.line)}</em><span>${esc([l.type,l.dest&&l.dest+'行'].filter(Boolean).join(' '))}</span></div></div><div class="stn" style="--c:${l.color}"><time>${hm(l.arr)}</time><i class="dot"></i><strong>${esc(l.b)}</strong></div>`;
   if(n){const np=platform(n);h+=`<div class="run walk"><small>${n.dep-l.arr}分</small><i></i><div><span>${n.a!=l.b?esc(n.a)+'へ歩いて、':''}${np?esc(np.t)+'へ':''}乗り換え</span></div></div>`}});
  if(j.w1)h+=`<div class="run walk"><small>${j.w1}分</small><i></i><div><span>歩く</span></div></div><div class="stn"><time>${hm(j.e)}</time><i class="dot"></i><strong>${esc(T.to.name)}</strong></div>`;
- return`<div class="leg">${h}<p class="note" style="margin:8px 0 0">運賃：${j.ic!=null?(j.sf?`${j.ic}円（新幹線の指定席の料金を入れた目安）`:`${j.icn?'IC ':'きっぷ '}${j.ic}円`):'この経路の運賃は、無料のデータに入っていません'}</p></div>`}
+ return`<div class="leg">${h}<p class="note" style="margin:8px 0 0">運賃：${j.ic!=null?(j.sf?`${j.ic}円くらい（新幹線の指定席込み。のぞみや混む時期は、これより数百円高くなります）`:`${j.icn?'IC ':'きっぷ '}${j.ic}円`):'この経路の運賃は、無料のデータに入っていません'}</p></div>`}
 function form(){for(const k of['from','to'])if(document.activeElement!=$(k))$(k).value=T[k]?.name||'';$('day').value=T.day;$('time').value=T.time;$('when').hidden=T.mode=='now';$('ltime').hidden=T.mode=='last';document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==T.mode))}
 function favs(){$('fav').innerHTML=store.get('recent',[]).map((r,i)=>`<button data-i="${i}">${esc(r.from.name)} → ${esc(r.to.name)}</button>`).join('')}
 $('fav').onclick=e=>{const b=e.target.closest('button'),r=b&&store.get('recent',[])[b.dataset.i];if(r){T.from=r.from;T.to=r.to;T.open=0;plan()}};
