@@ -137,14 +137,14 @@ const mtr=p=>km(p,B.ref)*1000,walk=m=>Math.max(1,Math.round(m*1.25/80));
 function initMap(){
  map=L.map('map',{zoomControl:false,attributionControl:true}).setView([B.ref.lat,B.ref.lon],17);map.attributionControl.setPrefix(false);
  L.control.zoom({position:'topright',zoomInTitle:'拡大',zoomOutTitle:'縮小'}).addTo(map);
- L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:19,maxNativeZoom:18,minZoom:11,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(map);
+ L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{tileSize:128,zoomOffset:1,maxZoom:19,maxNativeZoom:17,minZoom:11,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(map);
  layer=L.layerGroup().addTo(map);
  map.on('moveend',()=>{const c=map.getCenter();$('here').hidden=km({lat:c.lat,lon:c.lng},B.ref)<.35});
  map.on('click',()=>{if(B.sel){B.sel=null;pins()}})}
 async function loadIndex(){if(B.idx)return;const q='?v='+ymd(jst().day);
  B.idx=await getJSON('data/index.json'+q);
  B.kok=await getJSON('data/kokusai.json?v='+B.idx.gen).catch(()=>({stops:[]}));
- $('fdate').textContent=`都営バスの時刻は${B.idx.gen.slice(0,4)}年${+B.idx.gen.slice(4,6)}月${+B.idx.gen.slice(6,8)}日に取り込んだものです。毎週、自動で新しくなります。`}
+ $('fdate').textContent=`都営バスの時刻は${B.idx.gen.slice(0,4)}年${+B.idx.gen.slice(4,6)}月${+B.idx.gen.slice(6,8)}日に取り込んだものです。週に2回、自動で新しくなります。`}
 async function around(c){
  const x=Math.floor(c.lon*G),y=Math.floor(c.lat*G),j=[];
  for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const k=`${x+a}_${y+b}`;if(!B.idx.tiles.includes(k))continue;
@@ -181,8 +181,8 @@ function bus(){
  $('moreb').hidden=!!h||a.length<=B.max;koku();pins()}
 function stopRow(x){const p=x.p,on=B.sel==p.i,n=jst().min;
  return`<div class="stop${on?' on':''}" id="s-${esc(p.i)}"><button class="sh" data-p="${esc(p.i)}"><span class="no">${esc(lab(p)||'バス').replace('バス','<small style="font-size:13px">バス</small>')}</span><span><strong>${esc(p.n)}</strong><span>約${Math.max(10,Math.round(x.m/10)*10)}m・歩いて${walk(x.m)}分${lab(p)?`・${esc(lab(p))}番のりば`:''}</span></span></button>`+
- x.r.map(({r,t})=>{const k=p.i+'~'+r.k,o=B.open==k,w=t[0]-n,py=pay(r);
- return`<button class="sb" data-k="${esc(k)}" aria-expanded="${o}"><span><strong>${esc(r.h)}</strong><span class="rt" style="--c:${r.c};--rt:${dark(r.c)?'#111':'#fff'}">${esc(r.s)}</span><span class="tag">${py.t}</span></span><span class="nx">${t.length?`<b>${hm(t[0])}</b><small>${w<1?'まもなく':w<60?`あと${w}分`:`${Math.floor(w/60)}時間${w%60}分後`}</small>`:'<small>きょうは終了</small>'}</span></button>`+(o?more(r,t,py):'')}).join('')+'</div>'}
+ (x.r.some(y=>y.t.length)?x.r.filter(y=>y.t.length):x.r).map(({r,t})=>{const k=p.i+'~'+r.k,o=B.open==k,w=t[0]-n,py=pay(r);
+ return`<button class="sb" data-k="${esc(k)}" aria-expanded="${o}"><span><strong>${esc(r.h)}</strong><span class="rt" style="--c:${r.c};--rt:${dark(r.c)?'#111':'#fff'}">${esc(r.s)}</span><span class="tag">${py.t}</span></span><span class="nx">${t.length?`<b>${hm(t[0])}</b><small>${w<1?'まもなく':w<60?`あと${w}分`:`${Math.floor(w/60)}時間${w%60}分後`}</small>`:'<small>きょうは終了</small>'}</span></button>`+(o?more(r,t,py):'')}).join('')+(x.r.some(y=>y.t.length)&&x.r.some(y=>!y.t.length)?`<p class="note end">きょうは終了：${esc([...new Set(x.r.filter(y=>!y.t.length).map(y=>y.r.h))].join('、'))}</p>`:'')+'</div>'}
 function more(r,t,py){const q=B.dest.trim().normalize('NFKC');
  return`<div class="more"><p class="pay"><mark class="${py.c}">${py.t}</mark>${esc(py.s)}</p><ul class="times" aria-label="次の発車">${t.slice(0,8).map(m=>`<li>${hm(m)}</li>`).join('')}</ul><p class="note">止まる所と、かかる時間（時刻表の目安）</p><ul class="via" style="--c:${r.c}">${r.v.map(v=>`<li class="${q&&hit(v[0],q)?'hit':''}">${esc(v[0])}<span>${v[1]}分</span></li>`).join('')}</ul></div>`}
 function kokuNear(){return(B.kok?.stops||[]).map(s=>({...s,m:mtr(s)})).filter(s=>s.m<1200).sort((a,b)=>a.m-b.m)}
