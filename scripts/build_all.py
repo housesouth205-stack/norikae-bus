@@ -24,11 +24,15 @@ nkey = lambda s: re.sub(r'[\s・･「」()（）\-‐ー]', '', re.sub(r'(停�
 def dist(a, b):
     return math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 111 * math.cos(math.radians(a[0])))
 
-def get(url, timeout=90):
+def get(url, timeout=90, tag=None):
     p = urllib.parse.urlsplit(url)
     url = urllib.parse.urlunsplit(p._replace(path=urllib.parse.quote(p.path, safe="/%()~,:@+=&'!*$;"), query=urllib.parse.quote(p.query, safe="/%()~,:@+=&'!*$;?")))
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+    h = dict(UA)
+    if tag and tag.get('e'): h['If-None-Match'] = tag['e']
+    elif tag and tag.get('m'): h['If-Modified-Since'] = tag['m']
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
         b = r.read()
+        if tag is not None: tag.clear(); tag.update(e=r.headers.get('ETag'), m=r.headers.get('Last-Modified'))
         return gzip.decompress(b) if (r.headers.get('Content-Encoding') or '') == 'gzip' else b
 
 def feeds():
@@ -52,15 +56,19 @@ def fetch(f):
     p = f"{WORK}/zip/{f['key']}.zip"
     if f['fixed'] and os.path.exists(p):
         return f, 'キャッシュ'
+    tp = p[:-4] + '.tag'
     for i in range(3):
+        tag = json.load(open(tp)) if os.path.exists(tp) and os.path.exists(p) else {}
         try:
-            b = get(f['url'])
+            b = get(f['url'], tag=tag)
             if b[:2] != b'PK':
                 raise ValueError('zipではない')
-            open(p + '.tmp', 'wb').write(b); os.replace(p + '.tmp', p)
+            open(p + '.tmp', 'wb').write(b); os.replace(p + '.tmp', p); json.dump(tag, open(tp, 'w'))
             return f, '取得'
         except Exception as e:
             err = f'{type(e).__name__} {e}'[:90]
+            if getattr(e, 'code', 0) == 304:
+                return f, '変わらず'
             if getattr(e, 'code', 0) in (403, 404, 410):
                 break
             time.sleep(4 * (i + 1))
@@ -110,7 +118,8 @@ def _process(f):
             (active[ix[d]].add if r['exception_type'].strip() == '1' else active[ix[d]].discard)(r['service_id'])
         if (r.get('exception_type') or '').strip() == '1':
             last = max(last, d)
-    if not any(active[1:9]):
+    if not any(active[1:]):
+        if not last: print('暦が読めない', f['name'], sorted(names)[:14], [list(x.items())[:12] for x, _ in zip(rows('calendar.txt'), range(2))], [list(x.items()) for x, _ in zip(rows('calendar_dates.txt'), range(2))])
         return {'f': f, 'st': f'期限切れ（{last}まで）'}
     used = sorted(set().union(*active)); sid = {s: i for i, s in enumerate(used)}
     ag = {}
@@ -216,7 +225,7 @@ def _process(f):
             p, y = pay(e['r'])
             tr = (ro.get('route_type') or '').strip() in ('0', '900')
             a = ag.get((ro.get('agency_id') or '').strip()) or one or f['org'] or f['name']
-            rr.append({'s': short, 'h': head, 'c': col.lower() if re.fullmatch('[0-9A-Fa-f]{6}', col) and col.lower() not in ('ffffff', '000000') else '', 'p': p, 'y': y, 'v': v, 'd': {k: sorted(b) for k, b in e['d'].items()}, 'q': e['q'], 'a': a, 't': tr})
+            rr.append({'s': short, 'h': head, 'c': col.lower() if re.fullmatch('[0-9A-Fa-f]{6}', col) and col.lower() not in ('ffffff', '000000') else '', 'p': p, 'y': y, 'v': v, 'd': {k: sorted(b) for k, b in e['d'].items()}, 'q': e['q'] or (2 if v[0][1] >= 40 or re.search('高速|リムジン|エクスプレス', short + f['name']) else 0), 'a': a, 't': tr})
         P.append((n, la, lo, pc, rr))
     pats, x = [], []
     for a in active:
@@ -272,7 +281,7 @@ def main():
                 if s.startswith('なし') or s.startswith('前回'): print('取得できない', f['name'], f['url'][:90], s)
                 if not s.startswith('なし'): got.append(f)
     print('取得', dict(st), round(time.time() - t0), '秒')
-    keep = {f['key'] + '.zip' for f in L} | {f'P11-22_{i:02}.zip' for i in range(1, 48)}
+    keep = {f['key'] + x for f in L for x in ('.zip', '.tag')} | {f'P11-22_{i:02}.zip' for i in range(1, 48)}
     for n in os.listdir(f'{WORK}/zip'):
         if n not in keep: os.remove(f'{WORK}/zip/{n}')
     got.sort(key=lambda f: -os.path.getsize(f"{WORK}/zip/{f['key']}.zip"))
@@ -315,6 +324,7 @@ def main():
     have = {norm(a) for r in res for a in r['ag'] + [r['f']['org'], r['f']['name']] if norm(a)}
     cov = lambda o: hitn[o] / tot[o] >= .6 or (hitn[o] / tot[o] >= .25 and norm(o) in have) or '国際興業' in o or o in ('東京都', '東京都交通局')
     miss = {o for o in tot if not cov(o)}
+    print('名前は同じだが割合が低い', sorted([(round(hitn[o] / tot[o], 2), tot[o], o) for o in tot if norm(o) in have and hitn[o] / tot[o] < .6], reverse=True)[:150])
     print('バス停の資料', len(S), '会社', len(tot), '時刻がない会社', len(miss), '多い順', [(o, tot[o]) for o, _ in tot.most_common() if o in miss][:60])
     xt = defaultdict(dict)
     for n, la, lo, ops in S:
@@ -339,7 +349,7 @@ def main():
                 o = {'s': e['s'], 'h': nm(e['h']), 'p': e['p'], 'a': nm(e['a']), 'v': v, 'd': e['d']}
                 if e['c']: o['c'] = e['c']
                 if e['y']: o['y'] = e['y']
-                if e['q']: o['q'] = 1
+                if e['q']: o['q'] = e['q']
                 if e['t']: o['t'] = 1
                 R.append(o)
             o = {'f': fi, 'n': nm(n), 'l': [round(la, 5), round(lo, 5)], 'r': R}
