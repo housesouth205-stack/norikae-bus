@@ -1,6 +1,7 @@
-import json,urllib.request,collections
+import gzip,json,urllib.request,collections
 UA={'User-Agent':'norikae-bus-build/1.0 (weekly GitHub Actions job)'}
-d=json.load(urllib.request.urlopen(urllib.request.Request('https://api.gtfs-data.jp/v2/files',headers=UA),timeout=120))
+r=urllib.request.urlopen(urllib.request.Request('https://api.gtfs-data.jp/v2/files',headers=UA),timeout=120).read()
+d=json.loads(gzip.decompress(r) if r[:2]==b'\x1f\x8b' else r)
 b=d['body'];print(len(b));print(json.dumps(b[0],ensure_ascii=False,indent=1))
 C=collections.Counter
 print(C((f.get('feed_license') or f.get('license') or f.get('feed_license_id'),f.get('feed_license_url')) for f in b).most_common())
