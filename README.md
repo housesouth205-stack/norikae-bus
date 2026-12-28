@@ -9,4 +9,4 @@
 - 地図: 地理院タイル（国土地理院）、表示は [Leaflet](https://leafletjs.com/)（BSD-2-Clause）
 - 国際興業バスの停留所の位置: © OpenStreetMap contributors（ODbL）。時刻は使用条件により載せず、公式ページへつないでいます
 
-`site/` が画面、`scripts/` がデータの変換、`.github/workflows/deploy.yml` が毎日の自動更新です。東京だけの版は `tokyo-v1` のタグにあります。
+`site/` が画面、`scripts/` がデータの変換、`.github/workflows/deploy.yml` が毎日の自動更新です。東京だけの版はコミット d27387e です。

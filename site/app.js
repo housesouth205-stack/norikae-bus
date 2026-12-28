@@ -45,7 +45,7 @@ async function suggest(q){
  const r=await getJSON(API+'locations/suggest?limit=30&q='+encodeURIComponent(q)),g=[];
  for(const s of r.stations||[]){if(s.kind!='station'||!s.lat)continue;
   const name=ja(s.name).replace(/(?!^)駅$/,''),e=g.find(x=>x.name==name&&km(x,s)<1.2),k=lineKey(s.id.replace(/^.*odpt\.Station:/,'')),
-   ln=k&&LINES[k.join('.')]||(cjk.test(s.feedName)&&!/分割|由来|Operator/.test(s.feedName)?s.feedName.replace(/（研究用）|（JR(西日本|東海|四国|九州|北海道|東日本)）$/g,''):/東武|西武|京王|東急|小田急|京成|京急/.exec(s.feedName)?.[0]||'');
+   ln=k&&LINES[k.join('.')]||(cjk.test(s.feedName)&&!/分割|由来|Operator/.test(s.feedName)?s.feedName.replace(/（研究用）|（JR(西日本|東海|四国|九州|北海道|東日本)）$/g,'').replace(/（[^）]*[〜～][^）]*）$/,''):/東武|西武|京王|東急|小田急|京成|京急/.exec(s.feedName)?.[0]||'');
   if(e){if(ln&&!e.lines.includes(ln))e.lines.push(ln);e.w+=s.weight||0;if((s.weight||0)>e.top){e.top=s.weight;e.lat=s.lat;e.lon=s.lon}}
   else g.push({name,lat:s.lat,lon:s.lon,lines:ln?[ln]:[],w:s.weight||0,top:s.weight||0})}
  const sc=x=>(x.name==q?0:x.name.startsWith(q)?1e3:2e3)+Math.min(900,km(x,IKE))-Math.min(60,x.w/4);
@@ -86,11 +86,13 @@ async function plan(force){
  if(!T.from||!T.to)return trips();
  if(T.from.name==T.to.name&&km(T.from,T.to)<1.2){T.res={same:1};return trips()}
  const now=jst(),day=T.mode=='now'?now.day:T.day||now.day,time=T.mode=='now'?hm(now.min).padStart(5,'0'):T.time||'12:00';
- const q=new URLSearchParams({from:`geo:${T.from.lat},${T.from.lon}`,to:`geo:${T.to.lat},${T.to.lon}`,fromLabel:T.from.name,toLabel:T.to.name,type:T.mode=='now'?'departure':T.mode,date:ymd(day),time,avoidModes:'bus',numItineraries:T.mode=='last'?3:6});
+ // 駅の中を歩く1〜3分を余分に数えられて直近の電車が抜けるため、3分ずらして聞き、範囲の外は下で除く
+ const t0=mins(time),sh=T.mode=='last'?0:T.mode=='arrival'?(t0<1437?3:0):(t0>2?-3:0),ask=hm(t0+sh).padStart(5,'0');
+ const q=new URLSearchParams({from:`geo:${T.from.lat},${T.from.lon}`,to:`geo:${T.to.lat},${T.to.lon}`,fromLabel:T.from.name,toLabel:T.to.name,type:T.mode=='now'?'departure':T.mode,date:ymd(day),time:ask,avoidModes:'bus',numItineraries:T.mode=='last'?3:7});
  const u=API+'plan?'+q;T.at={day,time};T.loading=1;trips();
  try{let r=!force&&planCache.get(u);if(!r){r=await getJSON(u,25000);planCache.set(u,r)}
   if(n!=planSeq)return;
-  const seen=new Set();let a=(r.journeys||[]).map(j=>shape(j,T.from,T.to)).filter(j=>{if(!j)return 0;const k=j.legs.map(l=>l.line+l.dep+l.arr).join();return!seen.has(k)&&seen.add(k)});
+  const seen=new Set();let a=(r.journeys||[]).map(j=>shape(j,T.from,T.to)).filter(j=>{if(!j)return 0;const d=j.legs[0].dep,e=j.legs.at(-1).arr;if(sh<0&&d<t0&&d>=t0-3||sh>0&&e>t0&&e<=t0+3)return 0;const k=j.legs.map(l=>l.line+l.dep+l.arr).join();return!seen.has(k)&&seen.add(k)});
   // 乗り換えが2回以上少なくて、着くのもほとんど変わらない行き方があれば、手間の多いほうは出さない
   a=a.filter(j=>!a.some(k=>k.x+2<=j.x&&k.d>=j.d-5&&k.e<=j.e+4*(j.x-k.x)));
   a.sort(T.mode=='arrival'||T.mode=='last'?(x,y)=>y.d-x.d||x.e-y.e:(x,y)=>x.e-y.e||y.d-x.d);
