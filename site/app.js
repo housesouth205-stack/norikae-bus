@@ -100,7 +100,7 @@ async function plan(force){
   if(a.length){const f=store.get('recent',[]).filter(r=>r.from.name!=T.from.name||r.to.name!=T.to.name);f.unshift({from:T.from,to:T.to});store.set('recent',f.slice(0,8));favs()}
  }catch(e){if(n!=planSeq)return;T.res={err:e.status==429?'短い時間に何度も調べたため、少しの間使えません。1分ほど待って「更新」を押してください。':navigator.onLine===false?'電波が届いていないようです。つながったら「更新」を押してください。':'電車の時刻を取れませんでした。もう一度「更新」を押すか、下のYahoo!で調べてください。'}}
  T.loading=0;try{trips()}catch{T.res={err:'結果を画面に出せませんでした。もう一度「更新」を押すか、下のYahoo!で調べてください。'};trips()}}
-const yahoo=()=>{const[y,m,d]=T.at.day.split('-'),t={now:1,departure:1,arrival:4,last:2}[T.mode];return'https://transit.yahoo.co.jp/search/result?'+new URLSearchParams({from:T.from.name,to:T.to.name,y,m,d,hh:T.at.time.slice(0,2),m1:T.at.time[3],m2:T.at.time[4],type:t})};
+const yahoo=()=>{const[y,m,d]=T.at.day.split('-'),t={now:1,departure:1,arrival:4,last:2}[T.mode];return'https://transit.yahoo.co.jp/search/result?'+new URLSearchParams({from:T.from.name,to:T.to.name,y,m,d,hh:T.at.time.slice(0,2),m1:T.at.time[3],m2:T.at.time[4],type:t,shin:1,ex:1,al:0,hb:0,lb:0,sr:0})};
 function trips(){
  const R=T.res,has=T.from&&T.to;$('again').hidden=!has;
  $('rt').textContent=has?`${T.from.name}から${T.to.name}`:'到着駅を入れてください';
