@@ -36,7 +36,7 @@ const sugCache=new Map();
 async function suggest(q){
  q=q.trim().replace(/駅$/,'');if(!q)return[];
  if(sugCache.has(q))return sugCache.get(q);
- const r=await getJSON(API+'locations/suggest?limit=40&q='+encodeURIComponent(q)),g=[];
+ const r=await getJSON(API+'locations/suggest?limit=30&q='+encodeURIComponent(q)),g=[];
  for(const s of r.stations||[]){if(s.kind!='station'||!s.lat)continue;
   const name=ja(s.name),e=g.find(x=>x.name==name&&km(x,s)<1.2),k=lineKey(s.id.replace(/^.*odpt\.Station:/,'')),
    ln=k&&LINES[k.join('.')]||(cjk.test(s.feedName)&&!/分割|由来|Operator/.test(s.feedName)?s.feedName:/東武|西武|京王|東急|小田急|京成|京急/.exec(s.feedName)?.[0]||'');
