@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_compl
 
 WORK, OUT = sys.argv[1:3]
 HERE = os.path.dirname(os.path.abspath(__file__))
-UA = {'User-Agent': 'norikae-bus-build/1.0 (weekly GitHub Actions job)', 'Accept-Encoding': 'gzip'}
+UA = {'User-Agent': 'norikae-bus-build/1.0 (daily GitHub Actions job)', 'Accept-Encoding': 'gzip'}
 LIC = {'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/deed.ja', 'CC BY 2.1 JP': 'https://creativecommons.org/licenses/by/2.1/jp/',
        'CC0': 'https://creativecommons.org/publicdomain/zero/1.0/deed.ja', 'CC0 1.0': 'https://creativecommons.org/publicdomain/zero/1.0/deed.ja'}
 today = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)).date()
@@ -37,7 +37,14 @@ def get(url, timeout=90, tag=None):
 
 def feeds():
     L = []
-    for f in json.loads(get('https://api.gtfs-data.jp/v2/files'))['body']:
+    cp = f'{WORK}/zip/feeds.json'
+    try:
+        b = get('https://api.gtfs-data.jp/v2/files'); J = json.loads(b)['body']
+        if len(J) < 300: raise ValueError(f'一覧が短い {len(J)}')
+        open(cp, 'wb').write(b)
+    except Exception as e:  # 一覧が取れない日は、前回の一覧を使う
+        print('一覧が取れないので前回のものを使う', e); J = json.load(open(cp, encoding='utf-8'))['body']
+    for f in J:
         lic = f.get('feed_license_id') or ''
         if not re.match(r'CC[ -]?(BY( [\d.]+( JP)?)?$|0)', lic):  # 使ってよいと分かるものだけ
             print('使用条件が合わないので入れない', f['organization_name'], f['feed_name'], lic)
@@ -86,6 +93,8 @@ def _process(f):
     for n in z.namelist():
         if not n.startswith('__MACOSX'):
             names.setdefault(os.path.basename(n).lower(), n)
+    for n in [n for n in names if n.endswith('.csv')]:  # 拡張子だけ違うデータがある
+        names.setdefault(n[:-4] + '.txt', names[n])
     if sum(i.file_size for i in z.infolist()) > 3e9:
         return {'f': f, 'st': '大きすぎる'}
     def rows(fn):
@@ -253,9 +262,24 @@ def p11():
         for n in g:
             for x in json.loads(z.read(n).decode('utf-8', 'replace'))['features']:
                 q = x['properties']; lo, la = x['geometry']['coordinates'][:2]
-                ops = [clean(o) for o in re.split('[、,，]', q.get('P11_002') or '') if clean(o)]
+                ops = [clean(o) for o in re.split(r'[、,，]|(?<=\))・|・(?=\()', clean(q.get('P11_002'))) if clean(o)]
                 S.append((clean(q.get('P11_001')), la, lo, ops))
     return S
+
+# 公式の案内で確かめた支払い方（2026年12月）。データに書かれていない路線バスだけに使う。高速バスと路面電車には使わない
+PAY = [  # 会社名、範囲（南,北,西,東）、当てはめない路線、支払い方
+    ('^(広島バス|広島電鉄|広島交通|JRバス中国|中国ジェイアールバス|芸陽バス|備北交通)', (34.2, 34.7, 132.2, 132.8), 'めいぷる|ループ|循環', 0),  # 広島県
+    ('^(北海道中央バス|じょうてつ|JR北海道バス|ジェイ・アール北海道バス)', (42.85, 43.25, 141.1, 141.6), '', 0),  # 札幌市
+    ('^仙台市交通局', None, 'るーぷる', 0),  # 仙台市交通局
+    ('^名古屋市(バス|交通局)', None, '基幹2|基幹2号|メーグル', 1),  # 名古屋市交通局
+    ('^名古屋市(バス|交通局)', None, '^(?!.*基幹2)', 0),
+    ('^鹿児島市交通局', None, 'シティビュー|周遊', 0),  # 鹿児島県
+    ('^大分バス', None, '', 0),  # 大分バス
+    ('^越後交通', None, '', 0)]  # 越後交通
+def paid_by(a, la, lo, line):
+    for co, box, no, p in PAY:
+        if re.search(co, a) and (not box or box[0] < la < box[1] and box[2] < lo < box[3]) and not (no and re.search(no, line)): return p
+    return 2
 
 def main():
     for d in ('zip', 'out'): os.makedirs(f'{WORK}/{d}', exist_ok=True)
@@ -281,7 +305,7 @@ def main():
                 if s.startswith('なし') or s.startswith('前回'): print('取得できない', f['name'], f['url'][:90], s)
                 if not s.startswith('なし'): got.append(f)
     print('取得', dict(st), round(time.time() - t0), '秒')
-    keep = {f['key'] + x for f in L for x in ('.zip', '.tag')} | {f'P11-22_{i:02}.zip' for i in range(1, 48)}
+    keep = {f['key'] + x for f in L for x in ('.zip', '.tag')} | {f'P11-22_{i:02}.zip' for i in range(1, 48)} | {'feeds.json'}
     for n in os.listdir(f'{WORK}/zip'):
         if n not in keep: os.remove(f'{WORK}/zip/{n}')
     got.sort(key=lambda f: -os.path.getsize(f"{WORK}/zip/{f['key']}.zip"))
@@ -293,6 +317,8 @@ def main():
     print('読めた', len(res), '入れない', len(bad), round(time.time() - t0), '秒')
     # 区画へ分ける。別々のデータに同じ便が入っていたら1つにする
     res.sort(key=lambda r: (-r['n'], r['f']['id']))
+    norm = lambda s: re.sub(r'\(.*?\)|株式会社|有限会社|交通局|自動車部|バス$|\s', '', s).replace('ジェイ・アール', 'JR').replace('ジェイアール', 'JR')
+    near = {}
     tiles, where, dup, npole, nr = defaultdict(list), defaultdict(list), 0, 0, 0
     seen = defaultdict(list); paid = Counter()
     for fi, r in enumerate(res):
@@ -309,7 +335,11 @@ def main():
             if not keep_r: continue
             npole += 1; nr += len(keep_r)
             where[nk].append((la, lo))
-            for e, _ in keep_r: paid[e['p']] += 1
+            for e, _ in keep_r:
+                a = re.sub(r'\([^()]*営業所\)|株式会社|有限会社|合同会社|\((株|有)\)', '', e['a']).strip(); e['a'] = a or e['a']
+                if e['p'] == 2 and not e['q'] and not e['t']: e['p'] = paid_by(e['a'], la, lo, e['s'] + ' ' + e['h'])
+                paid[e['p']] += 1
+                if e['q'] != 2: near[(norm(e['a']), math.floor(la * 200), math.floor(lo * 200))] = 1
             tiles[(math.floor(lo * T + 1e-9), math.floor(la * T + 1e-9))].append((fi, n, la, lo, pc, [e for e, _ in keep_r]))
     del seen
     print('のりば', npole, '行き先', nr, '重なりを除いた数', dup, '区画', len(tiles), '支払い', dict(paid), round(time.time() - t0), '秒')
@@ -320,7 +350,6 @@ def main():
     for n, la, lo, ops in S:
         h = any(dist(w, (la, lo)) < .3 for w in where.get(nkey(n), ()))
         for o in ops: tot[o] += 1; hitn[o] += h
-    norm = lambda s: re.sub(r'\(.*?\)|株式会社|有限会社|交通局|自動車部|\s', '', s)
     have = {norm(a) for r in res for a in r['ag'] + [r['f']['org'], r['f']['name']] if norm(a)}
     cov = lambda o: hitn[o] / tot[o] >= .6 or (hitn[o] / tot[o] >= .25 and norm(o) in have) or '国際興業' in o or o in ('東京都', '東京都交通局')
     miss = {o for o in tot if not cov(o)}
@@ -329,6 +358,9 @@ def main():
     xt = defaultdict(dict)
     for n, la, lo, ops in S:
         o = [x for x in ops if x in miss]
+        if o:  # 同じ会社の時刻がすぐ近くに入っていれば、知らせない
+            u, w = math.floor(la * 200), math.floor(lo * 200)
+            o = [x for x in o if not any((norm(x), u + a, w + b) in near for a in (-1, 0, 1) for b in (-1, 0, 1))]
         if o and n:
             k = (n, round(la, 3), round(lo, 3)); e = xt[(math.floor(lo * T + 1e-9), math.floor(la * T + 1e-9))].setdefault(k, [n, la, lo, set()]); e[3].update(o)
     import shutil
@@ -370,16 +402,17 @@ def main():
     # 主な都市で、何が出るか
     C = {'札幌': (43.0686, 141.3508), '旭川': (43.7630, 142.3585), '函館': (41.7737, 140.7263), '青森': (40.8287, 140.7345), '盛岡': (39.7016, 141.1366), '仙台': (38.2601, 140.8824), '秋田': (39.7169, 140.1297), '山形': (38.2486, 140.3276), '福島': (37.7543, 140.4597), '水戸': (36.3708, 140.4763), '宇都宮': (36.5590, 139.8984), '前橋': (36.3833, 139.0731), '大宮': (35.9064, 139.6237), '千葉': (35.6131, 140.1135), '新宿': (35.6896, 139.7006), '立川': (35.6980, 139.4137), '横浜': (35.4659, 139.6223), '川崎': (35.5313, 139.6969), '新潟': (37.9122, 139.0618), '富山': (36.7013, 137.2130), '金沢': (36.5781, 136.6480), '福井': (36.0622, 136.2236), '甲府': (35.6670, 138.5690), '長野': (36.6431, 138.1886), '岐阜': (35.4096, 136.7565), '静岡': (34.9717, 138.3891), '浜松': (34.7038, 137.7347), '名古屋': (35.1709, 136.8815), '津': (34.7342, 136.5103), '大津': (35.0030, 135.8646), '京都': (34.9858, 135.7588), '大阪': (34.7025, 135.4959), '神戸三宮': (34.6946, 135.1950), '奈良': (34.6810, 135.8197), '和歌山': (34.2324, 135.1916), '鳥取': (35.4939, 134.2258), '松江': (35.4641, 133.0637), '岡山': (34.6664, 133.9177), '広島': (34.3978, 132.4752), '下関': (33.9506, 130.9217), '徳島': (34.0743, 134.5515), '高松': (34.3506, 134.0469), '松山': (33.8406, 132.7509), '高知': (33.5672, 133.5436), '小倉': (33.8868, 130.8824), '博多': (33.5897, 130.4207), '佐賀': (33.2642, 130.2976), '長崎': (32.7527, 129.8694), '熊本': (32.7900, 130.6890), '大分': (33.2328, 131.6066), '宮崎': (31.9159, 131.4320), '鹿児島中央': (31.5838, 130.5413), '那覇': (26.2144, 127.6791)}
     for c, q in C.items():
-        near, no = Counter(), Counter()
+        nr_, no = Counter(), Counter(); pp = Counter()
         kx, ky = math.floor(q[1] * T), math.floor(q[0] * T)
         for a in range(-1, 2):
             for b in range(-1, 2):
                 for p in tiles.get((kx + a, ky + b), ()):
                     if dist(q, p[2:4]) < .8:
-                        for o in {e['a'] for e in p[5]}: near[o] += 1
+                        for o in {e['a'] for e in p[5]}: nr_[o] += 1
+                        for e in p[5]: pp[e['p']] += 1
                 for n, la, lo, o in xt.get((kx + a, ky + b), {}).values():
                     if dist(q, (la, lo)) < .8: no.update(o)
-        print('都市', c, '出る', near.most_common(9), '出ない', no.most_common(7))
+        print('都市', c, '出る', nr_.most_common(9), '支払い', dict(pp), '出ない', no.most_common(7))
     print('かかった時間', round(time.time() - t0), '秒')
     if npole < int(os.environ.get('MIN_ALL', '60000')): sys.exit('全国ののりばの数が少なすぎるので、公開を止める')
 

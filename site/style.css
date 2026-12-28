@@ -129,3 +129,13 @@ footer p{margin:0 0 8px}
 @media(max-width:374px){.seg button{font-size:14px}.sum b{font-size:24px}}
 .nb{font-style:normal;white-space:nowrap}
 .end{margin:2px 0 8px 56px}
+.spot{position:relative}
+.spot .sug{border-radius:16px;border-top:1px solid var(--line);margin-top:4px}
+.co{white-space:nowrap}
+.full{margin:6px 0 10px 56px}
+.pay mark.u{background:var(--soft);color:var(--ink)}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:10px 0}
+.mi:last-child{border-bottom:1px solid var(--line)}
+.mi strong{display:block;font-size:17px;line-height:1.4}
+.mi span span{font-size:14px;color:var(--sub)}
+.credit{margin-top:16px;overflow-wrap:anywhere}
