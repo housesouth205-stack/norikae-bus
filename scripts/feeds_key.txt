@@ -1,0 +1,31 @@
+# 公共交通オープンデータセンターに登録した人だけが使える時刻表（公共交通オープンデータ基本ライセンス）。
+# 名前|取り込み先（鍵は書かない）|カタログのページ|「時刻が入っていないバス」から外す会社名。2026-12-28に確認
+京王バス|odpt/KeioBus/AllLines.zip?date=current|keio_bus_all_lines|^京王(電鉄)?バス
+関東バス|odpt/KantoBus/AllLines.zip?date=current|kanto_bus_all_lines|^関東バス
+西武バス|SeibuBus/data/SeibuBus-GTFS.zip|seibu_bus__b-bus_gtfs|^西武(観光|高原)?バス
+小田急バス|odpt/OdakyuBus/AIILines.zip?date=current|odakyu_bus_aii_lines|^小田急(シティ)?バス
+西東京バス|odpt/NishiTokyoBus/NTBus.zip?date=current|nishi_tokyo_bus_nt_bus|^西東京バス
+朝日自動車|odpt/AsahiBus/20261001.zip?date=current|asahi_bus_20261001|^朝日自動車
+十王自動車（伊勢崎・本庄線）|odpt/JuoBus/Isesaki_Honjo_Line.zip?date=current|juo_bus_isesaki_honjo_line|
+目黒区のコミュニティバス|odpt/TokyuBus/tokyubus_community_MeguroCity.zip?date=current|tokyu_bus_tokyubus_community_meguro_city|
+大田区のコミュニティバス|odpt/TokyuBus/tokyubus_community_OtaCity.zip?date=current|tokyu_bus_tokyubus_community_ota_city|
+品川区のコミュニティバス|odpt/TokyuBus/tokyubus_community_ShinagawaCity.zip?date=current|tokyu_bus_tokyubus_community_shinagawa_city|
+中央区の江戸バス|odpt/TokyoChuoCity/Alldata.zip?date=current|tokyo_chuo_city_alldata|
+東大和市のちょこバス|odpt/HigashiyamatoCity/AllLines_ODPT.zip?date=current|higashiyamato_city_all_lines_odpt|
+小金井市のCoCoバス（野川・七軒家循環）|odpt/TsukubaKankouKotsu/CoCoBusNogawa.zip?date=current|tsukuba_kankou_kotsu_co_co_bus_nogawa|
+大島バス|odpt/OshimaBus/AllLines.zip?date=current|oshima_bus_all_lines|^大島(旅客自動車|バス)
+横浜市営バス|odpt/YokohamaMunicipal/Bus.zip?date=current|yokohama_municipal_bus|^横浜市
+川崎市バス|odpt/TransportationBureau_CityOfKawasaki/AllLines.zip?date=current|transportation_bureau_city_of_kawasaki_all_lines|^川崎市
+川崎鶴見臨港バス|odpt/KawasakiTsurumiRinkoBus/allrinko.zip?date=current|kawasaki_tsurumi_rinko_bus_allrinko|^川崎鶴見臨港バス
+伊豆箱根バス|odpt/IzuhakoneBus/IZHB.zip?date=current|izuhakone_bus_izhb|^伊豆箱根バス
+秋葉バス|odpt/AkihaBusService/AllLines.zip?date=current|akiha_bus_service_all_lines|^秋葉バス
+上越市のバス|JoetsuCity/data/data-1.zip|b_bus_gtfs_jp-city_joetsu_niigata|
+京都市バス|odpt/KyotoMunicipalTransportation/Kyoto_City_Bus_GTFS.zip?date=current|kyoto_municipal_transportation_kyoto_city_bus_gtfs|^京都市
+京都バス|odpt/KyotoBus/AllLinesAnotherversion.zip?date=current|kyoto_bus_all_lines_anotherversion|^京都バス
+下津井電鉄|odpt/Shimoden/Shimoden_BUS_GTFS_Realtime.zip?date=current|shimoden_shimoden_bus_gtfs_realtime|^下津井電鉄
+松江市営バスと一畑バス|odpt/MatsueCityTrafficOffice/AllLines.zip?date=current|matsue_city_traffic_office_all_lines|^(松江市|一畑バス)
+船木鉄道|odpt/SentetsuBus/AllLines.zip?date=current|sentetsu_bus_all_lines|^船木鉄道
+伊予鉄バス|odpt/IyotetsuBus/AllLines.zip?date=current|iyotetsu_bus_all_lines|^伊予(鉄|鉄道)
+秋田市のマイタウン・バスとぐるる|odpt/AkitaCity/AkitaCityBus.zip?date=current|akita_city_akita_city_bus|
+拓殖バス|odpt/HokkaidoTakushokuBus/Takusyoku_regular_line.zip?date=current|hokkaido_takushoku_bus_takusyoku_regular_line|拓殖バス
+拓殖バスの都市間高速バス|odpt/HokkaidoTakushokuBus/Takusyoku_highway_line.zip?date=current|hokkaido_takushoku_bus_takusyoku_highway_line|

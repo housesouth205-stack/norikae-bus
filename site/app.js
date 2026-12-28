@@ -157,6 +157,7 @@ async function loadIndex(){const q='?v='+ymd(jst().day);
  if(!B.idx){B.idx=await getJSON('data/index.json'+q);
   B.kok=await getJSON('data/kokusai.json?v='+B.idx.gen).catch(()=>({stops:[]}))}
  if(!B.all)B.all=await getJSON('data/n/index.json'+q).catch(()=>null);
+ if(!K.idx)await openKey();
  const g=(B.all||B.idx).gen;
  $('fdate').innerHTML=`バスの時刻は${g.slice(0,4)}年${+g.slice(4,6)}月${+g.slice(6,8)}日に取り込んだものです。毎日、自動で新しくなります。${B.all?`全国の${B.all.feeds}件の公開データと、都営バスのデータを使っています（<a href="sources.html">データの出どころ</a>）。`:''}`}
 const keep=(m,k,f)=>{if(!m.has(k))m.set(k,f().catch(e=>{m.delete(k);throw e}));return m.get(k)};
@@ -164,25 +165,52 @@ async function around(c){
  const x=Math.floor(c.lon*G),y=Math.floor(c.lat*G),j=[];
  for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const k=`${x+a}_${y+b}`;if(B.idx.tiles.includes(k))j.push(keep(tiles,k,()=>getJSON(`data/t/${k}.json?v=${B.idx.gen}`)))}
  return(await Promise.all(j)).flat()}
-// 都営バス以外の全国のバス。0.02度の区画を、近い9つだけ読む
-const cells=new Map(),nt=new Map(),NT=50;
-async function aroundAll(c){
- if(!B.all)throw Error('no index');
- const x=Math.floor(c.lon*NT+1e-9),y=Math.floor(c.lat*NT+1e-9),v=B.all.gen,j=[];
- for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const X=x+a,Y=y+b,cell=`${Math.floor(X/NT)}_${Math.floor(Y/NT)}`,k=`${X}_${Y}`;if(!B.all.c.includes(cell))continue;
-  j.push(keep(cells,cell,()=>getJSON(`data/n/c/${cell}.json?v=${v}`)).then(ce=>!ce.t.includes(k)?null:keep(nt,k,()=>getJSON(`data/n/t/${k}.json?v=${v}`).then(t=>unpack(t,ce,k)))))}
+// 都営バス以外の全国のバス。0.02度の区画を、近い9つだけ読む。Kは鍵で開くバス
+const NT=50,SRC={n:{cells:new Map(),nt:new Map(),get:f=>getJSON(`data/n/${f}.json?v=${B.all.gen}`)},k:{cells:new Map(),nt:new Map(),get:f=>unlock(f)}};
+async function aroundAll(c,w='n'){
+ const all=w=='n'?B.all:K.idx,{cells,nt,get}=SRC[w];if(!all)throw Error('no index');
+ const x=Math.floor(c.lon*NT+1e-9),y=Math.floor(c.lat*NT+1e-9),j=[];
+ for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const X=x+a,Y=y+b,cell=`${Math.floor(X/NT)}_${Math.floor(Y/NT)}`,k=`${X}_${Y}`;if(!all.c.includes(cell))continue;
+  j.push(keep(cells,cell,()=>get('c/'+cell).then(ce=>{for(const f of Object.values(ce.f))f.b=all.base;return ce})).then(ce=>!ce.t.includes(k)?null:keep(nt,k,()=>get('t/'+k).then(t=>unpack(t,ce,w+k)))))}
  const r=(await Promise.all(j)).filter(Boolean);
  return{poles:r.flatMap(t=>t.P),miss:r.flatMap(t=>t.X)}}
 function unpack(t,ce,key){const N=t.N;
  return{P:t.P.map((p,i)=>{const f=ce.f[p.f];
-  return{i:`n${key}_${i}`,n:N[p.n],p:p.p||'',lat:p.l[0],lon:p.l[1],f,r:p.r.map((r,k)=>{const v=[];for(let m=0;m<r.v.length;m+=2)v.push([N[r.v[m]],r.v[m+1]]);
+  return{i:`${key}_${i}`,n:N[p.n],p:p.p||'',lat:p.l[0],lon:p.l[1],f,r:p.r.map((r,k)=>{const v=[];for(let m=0;m<r.v.length;m+=2)v.push([N[r.v[m]],r.v[m+1]]);
    return{k,s:r.s,h:N[r.h],c:'#'+(r.c||'4a5a72'),p:r.p,y:r.y||0,v,d:r.d,a:N[r.a],q:r.q||0,t:r.t||0,f}})}}),
   X:t.X.map(x=>({n:N[x[0]],lat:x[1],lon:x[2],o:x[3].map(o=>N[o])}))}}
+/* 公共交通オープンデータセンターに登録した本人だけが見られるバス。
+   ファイルは暗号になっていて、鍵はこの端末の中だけで使い、どこにも送らない。端末には、鍵から作った別の値だけを残す */
+const K={meta:null,key:null,idx:null,err:0};
+const b64=u=>btoa(String.fromCharCode(...u)),un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function unlock(f,key=K.key){
+ const r=await fetch(`data/k/${f}.bin?v=${K.meta.made}`);if(!r.ok)throw Error('HTTP '+r.status);
+ const u=new Uint8Array(await r.arrayBuffer()),p=await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12),additionalData:new TextEncoder().encode(f)},key,u.slice(12));
+ return new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).json()}
+async function openKey(tok){
+ if(!K.meta&&!K.no)K.meta=await getJSON('data/k/meta.json?t='+Date.now()).catch(e=>{K.no=e.status==404;return null});
+ if(!K.meta)return 0;
+ let raw=store.get('key',null);
+ if(tok){const e=new TextEncoder(),m=await crypto.subtle.importKey('raw',e.encode(tok),'PBKDF2',false,['deriveBits']);raw=b64(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:e.encode(K.meta.salt),iterations:K.meta.iter},m,256)))}
+ if(!raw)return 0;
+ try{const key=await crypto.subtle.importKey('raw',un64(raw),'AES-GCM',false,['decrypt']);K.idx=await unlock('index',key);K.key=key;K.old=0;if(tok)store.set('key',raw);return 1}
+ catch(e){if(e.name=='OperationError'){K.old=!tok;return -1}K.err=1;return -2}}
+function keyBox(){const o=K.idx;$('keybox').hidden=!K.meta;if(!K.meta)return;
+ $('keyh').textContent=o?'鍵で出しているバス':'京王・関東・西武・小田急バスなど';$('keyin').hidden=!!o;$('keyx').hidden=!o;
+ $('keyn').innerHTML=o?`${esc(o.names.join('、'))}。<br>${esc(o.at)}に取り込んだデータです。<br>公共交通オープンデータセンターが提供しているデータを加工して使っています。正しさや完全さは保証されていません。このアプリの表示のことで、バス会社へ直接問い合わせないでください。アプリについての問い合わせ先：<a href="https://github.com/housesouth205-stack/norikae-bus/issues" target="_blank" rel="noopener">このアプリの置き場所</a>${K.err?'<br><b>いまは読み込めませんでした。通信を確かめて、「現在地」を押してください。</b>':''}`
+  :K.old?'鍵が新しくなったようです。新しい鍵を入れてください。':K.err?'いまは読み込めませんでした。通信を確かめて、開き直してください。':'公共交通オープンデータセンターに登録した本人だけが見られます。鍵はこの端末の中だけで使い、どこにも送りません。'}
+$('keyb').onclick=async()=>{const t=$('key').value.trim();if(!t)return;
+ if(!self.DecompressionStream||!crypto.subtle){$('keym').textContent='この端末では開けません。iOSを新しくしてください。';return}
+ $('keyb').disabled=true;$('keym').textContent='開いています';const r=await openKey(t).catch(()=>-2);$('keyb').disabled=false;
+ $('keym').textContent=r==1?'':r==-1?'鍵が合いません。前後に余分な文字がないか確かめてください。':'読み込めませんでした。通信を確かめて、もう一度押してください。';
+ if(r==1){$('key').value='';await search(B.ref,false);$('keybox').scrollIntoView({block:'nearest'})}};
+$('key').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.isComposing)$('keyb').click()});
+$('keyx').onclick=()=>{store.set('key',null);K.idx=K.key=null;K.err=K.old=0;SRC.k.cells.clear();SRC.k.nt.clear();search(B.ref,false)};
 async function search(ref,fit=true){
  B.ref=ref;B.max=8;B.open=null;B.full=null;B.sel=null;memo=null;$('here').hidden=true;
  if(fit)map.setView([ref.lat,ref.lon],Math.max(16,map.getZoom()));
  let P=[],X=[],err=null,all=0;
- try{await loadIndex();const[t,n]=await Promise.all([around(ref),aroundAll(ref).catch(()=>null)]);P=t;if(n){P=t.concat(n.poles);X=n.miss}else all=1}catch{err='バスの時刻を読み込めませんでした。通信を確かめて、「現在地」を押してください。'}
+ try{await loadIndex();const[t,n,k]=await Promise.all([around(ref),aroundAll(ref).catch(()=>null),K.idx?aroundAll(ref,'k').catch(()=>{K.err=1;return null}):null]);P=t;if(n){P=t.concat(n.poles);X=n.miss}else all=1;if(k){K.err=0;P=P.concat(k.poles)}}catch{err='バスの時刻を読み込めませんでした。通信を確かめて、「現在地」を押してください。'}
  if(B.ref!==ref)return; // 読んでいる間に場所が変わったら、古い結果は使わない
  B.poles=P;B.miss=X;B.err=err;B.allErr=all;memo=null;bus();
  // いちばん近いのりばが地図の外なら、見える広さまで引く
@@ -193,7 +221,7 @@ function nexts(r,all){const n=jst(),out=[];
  return out.sort((a,b)=>a-b)}
 // その日に走る運行日の種類。都営バスは日付ごと、全国のバスは会社ごとの表から引く
 function sv(f,day){if(!f)return B.idx.dates[day]||[];
- const t=s=>Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8)),i=(t(day)-t(B.all.base))/864e5;return f.p[f.x[i]]||[]}
+ const t=s=>Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8)),i=(t(day)-t(f.b))/864e5;return f.p[f.x[i]]||[]}
 const old=f=>f?ymd(jst().day)>f.e:!B.idx?.dates[ymd(jst().day)];
 const dark=c=>{const v=parseInt(c.slice(1),16);return(.299*(v>>16)+.587*(v>>8&255)+.114*(v&255))>135};
 const lab=p=>{const s=String(p.p||'').normalize('NFKC').replace(/^0+(?=\d)/,'').replace(/のりば|番/g,'');return s.length<=3?s:''};
@@ -223,7 +251,7 @@ function bus(){
  $('stops').innerHTML=h||(!town&&missing().length&&!q?'<p class="msg">この近くの町なかのバスは、時刻のデータを使えないので出せません。下に会社名を出しています。ここに出ているのは高速バスなどです。</p>':'')+shown.map(stopRow).join('')+(B.allErr?'<p class="note">全国のバスの時刻は読み込めませんでした。都営バスだけを出しています。</p>':'');
  const cr=[...new Map(shown.filter(x=>x.p.f).map(x=>[x.p.f.n,x.p.f])).values()];
  $('credit').hidden=!cr.length;$('credit').innerHTML=cr.length?'出ているバスのデータ（加工して使用）：'+cr.map(f=>`<a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.n)}</a>（${esc(f.l)}）`).join('、'):'';
- $('moreb').hidden=!!h||a.length<=B.max;koku();missList();pins()}
+ $('moreb').hidden=!!h||a.length<=B.max;koku();keyBox();missList();pins()}
 const md=e=>`${+e.slice(4,6)}月${+e.slice(6,8)}日`;
 function stopRow(x){const p=x.p,on=B.sel==p.i,n=jst().min,co=[...new Set(p.r.map(r=>r.a||''))],one=co.length==1?co[0]:'',live=x.r.some(y=>y.t.length);
  let rows=live?x.r.filter(y=>y.t.length):x.r;const cut=p.f&&rows.length>7&&B.full!=p.i?rows.length-6:0;if(cut)rows=rows.filter((y,i)=>i<6||B.open==p.i+'~'+y.r.k);
@@ -236,7 +264,7 @@ function kokuNear(){return(B.kok?.stops||[]).map(s=>({...s,m:mtr(s)})).filter(s=
 // 国際興業バスの走る地域だけで、公式ページへのボタンを出す
 const inKoku=()=>B.ref.lat>35.6&&B.ref.lat<36.05&&B.ref.lon>139.4&&B.ref.lon<139.95;
 // 停留所はあるのに、時刻のデータがない会社
-function missing(){const g=new Map();for(const s of B.miss){const m=mtr(s);if(m<1000)for(const o of s.o){const e=g.get(o);if(!e||m<e.m)g.set(o,{o,n:s.n,m})}}return[...g.values()].sort((a,b)=>a.m-b.m).slice(0,8)}
+function missing(){const g=new Map(),hide=(K.idx?.hide||[]).map(h=>new RegExp(h));for(const s of B.miss){const m=mtr(s);if(m<1000)for(const o of s.o){if(hide.some(h=>h.test(coName(o))))continue;const e=g.get(o);if(!e||m<e.m)g.set(o,{o,n:s.n,m})}}return[...g.values()].sort((a,b)=>a.m-b.m).slice(0,8)}
 const coName=o=>o.replace(/\((株|有|一社|同)\)|株式会社|有限会社/g,'').trim();
 function missList(){const a=missing();$('missbox').hidden=!a.length;
  $('miss').innerHTML=a.map(x=>`<div class="mi"><span><strong>${esc(coName(x.o))}</strong><span>${esc(x.n)}（約${Math.max(10,Math.round(x.m/10)*10)}m）</span></span><a class="pill" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(coName(x.o)+' バス '+x.n+' 時刻表')}" aria-label="${esc(coName(x.o))}の時刻を検索">時刻を検索</a></div>`).join('')}

@@ -21,6 +21,8 @@ clean = lambda s: re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', s or '')).st
 base = lambda s: re.sub(r'[（(].*$', '', clean(s)).replace('行', '')
 nkey = lambda s: re.sub(r'[\s・･「」()（）\-‐ー]', '', re.sub(r'(停留所|バス停)$', '', clean(s))).replace('ヶ', 'ケ').replace('ヵ', 'カ')
 
+dump = lambda f, o: open(f, 'w', encoding='utf-8').write(json.dumps(o, ensure_ascii=False, separators=(',', ':')))
+
 def dist(a, b):
     return math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 111 * math.cos(math.radians(a[0])))
 
@@ -267,6 +269,7 @@ def p11():
     return S
 
 # 公式の案内で確かめた支払い方（2026年12月）。データに書かれていない路線バスだけに使う。高速バスと路面電車には使わない
+COMM = 'コミュニティ|すぎ丸|ムーバス|はなバス|はちまる|ハチ公|にーバス|ぐるっと|循環バス|ふれあい'  # 市や区のバスは払い方が違うことがある
 PAY = [  # 会社名、範囲（南,北,西,東）、当てはめない路線、支払い方
     ('^(広島バス|広島電鉄|広島交通|JRバス中国|中国ジェイアールバス|芸陽バス|備北交通)', (34.2, 34.7, 132.2, 132.8), 'めいぷる|ループ|循環', 0),  # 広島県
     ('^(北海道中央バス|じょうてつ|JR北海道バス|ジェイ・アール北海道バス)', (42.85, 43.25, 141.1, 141.6), '', 0),  # 札幌市
@@ -275,11 +278,55 @@ PAY = [  # 会社名、範囲（南,北,西,東）、当てはめない路線、
     ('^名古屋市(バス|交通局)', None, '^(?!.*基幹2)', 0),
     ('^鹿児島市交通局', None, 'シティビュー|周遊', 0),  # 鹿児島県
     ('^大分バス', None, '', 0),  # 大分バス
-    ('^越後交通', None, '', 0)]  # 越後交通
+    ('^越後交通', None, '', 0),  # 越後交通
+    ('^関東バス', None, COMM, 1),  # 関東バス
+    ('^西武バス', (35.6, 35.755, 139.62, 139.92), COMM, 1),  # 西武バス。23区は先払い、多摩と埼玉の中だけを走る路線は後払い。境の近くは不明のまま
+    ('^西武バス', (35.6, 36.3, 138.9, 139.5), COMM + '|立71', 0),
+    ('^西武バス', (35.83, 36.3, 138.9, 139.9), COMM, 0),
+    ('^京王(電鉄)?バス', (35.62, 35.73, 139.605, 139.75), COMM, 1),  # 京王バス（都区内）
+    ('^横浜市', None, 'あかいくつ|ベイサイド|ぶらり|ピアライン', 1),  # 横浜市交通局
+    ('^川崎市', None, '', 1),  # 川崎市交通局
+    ('^京都市', None, '特急|EX', 0)]  # 京都市交通局。観光特急だけ先払い
 def paid_by(a, la, lo, line):
     for co, box, no, p in PAY:
         if re.search(co, a) and (not box or box[0] < la < box[1] and box[2] < lo < box[3]) and not (no and re.search(no, line)): return p
     return 2
+
+norm = lambda s: re.sub(r'\(.*?\)|株式会社|有限会社|交通局|自動車部|バス$|\s', '', s).replace('ジェイ・アール', 'JR').replace('ジェイアール', 'JR')
+short_co = lambda a: re.sub(r'\([^()]*営業所\)|株式会社|有限会社|合同会社|\((株|有)\)', '', a).strip() or a
+
+def write(D, tiles, xt, res):
+    """区画ごとのファイルを D に書く"""
+    import shutil
+    shutil.rmtree(D, ignore_errors=True); os.makedirs(D + '/t'); os.makedirs(D + '/c')
+    cells = defaultdict(lambda: {'t': [], 'f': set()}); size = []; total = 0
+    for k in set(tiles) | set(xt):
+        N, ni = [], {}
+        def nm(s):
+            if s not in ni: ni[s] = len(N); N.append(s)
+            return ni[s]
+        P = []
+        for fi, n, la, lo, pc, rr in tiles.get(k, ()):
+            R = []
+            for e in rr:
+                v = []
+                for a, m in e['v']: v += [nm(a), m]
+                o = {'s': e['s'], 'h': nm(e['h'].replace(';', ' ')), 'p': e['p'], 'a': nm(e['a']), 'v': v, 'd': e['d']}
+                if e['c']: o['c'] = e['c']
+                if e['y']: o['y'] = e['y']
+                if e['q']: o['q'] = e['q']
+                if e['t']: o['t'] = 1
+                R.append(o)
+            o = {'f': fi, 'n': nm(n), 'l': [round(la, 5), round(lo, 5)], 'r': R}
+            if pc: o['p'] = pc
+            P.append(o)
+        X = [[nm(n), round(la, 5), round(lo, 5), [nm(o) for o in sorted(os_)]] for n, la, lo, os_ in xt.get(k, {}).values()]
+        c = dump(f'{D}/t/{k[0]}_{k[1]}.json', {'N': N, 'P': P, 'X': X}); total += c; size.append((c, k))
+        ce = cells[(k[0] // T, k[1] // T)]
+        ce['t'].append(f'{k[0]}_{k[1]}'); ce['f'].update(p[0] for p in tiles.get(k, ()))
+    for (a, b), c in cells.items():
+        dump(f'{D}/c/{a}_{b}.json', {'t': sorted(c['t']), 'f': {i: {'n': ' '.join(dict.fromkeys(x for x in (res[i]['f']['org'], res[i]['f']['name']) if x)), 'l': res[i]['f']['lic'], 'u': res[i]['f']['page'], 'e': res[i]['end'], 'p': res[i]['pats'], 'x': res[i]['x']} for i in sorted(c['f'])}})
+    return cells, size, total
 
 def main():
     for d in ('zip', 'out'): os.makedirs(f'{WORK}/{d}', exist_ok=True)
@@ -317,7 +364,6 @@ def main():
     print('読めた', len(res), '入れない', len(bad), round(time.time() - t0), '秒')
     # 区画へ分ける。別々のデータに同じ便が入っていたら1つにする
     res.sort(key=lambda r: (-r['n'], r['f']['id']))
-    norm = lambda s: re.sub(r'\(.*?\)|株式会社|有限会社|交通局|自動車部|バス$|\s', '', s).replace('ジェイ・アール', 'JR').replace('ジェイアール', 'JR')
     near = {}
     tiles, where, dup, npole, nr = defaultdict(list), defaultdict(list), 0, 0, 0
     seen = defaultdict(list); paid = Counter()
@@ -336,7 +382,7 @@ def main():
             npole += 1; nr += len(keep_r)
             where[nk].append((la, lo))
             for e, _ in keep_r:
-                a = re.sub(r'\([^()]*営業所\)|株式会社|有限会社|合同会社|\((株|有)\)', '', e['a']).strip(); e['a'] = a or e['a']
+                e['a'] = short_co(e['a'])
                 if e['p'] == 2 and not e['q'] and not e['t']: e['p'] = paid_by(e['a'], la, lo, e['s'] + ' ' + e['h'])
                 paid[e['p']] += 1
                 if e['q'] != 2: near[(norm(e['a']), math.floor(la * 200), math.floor(lo * 200))] = 1
@@ -363,36 +409,7 @@ def main():
             o = [x for x in o if not any((norm(x), u + a, w + b) in near for a in (-1, 0, 1) for b in (-1, 0, 1))]
         if o and n:
             k = (n, round(la, 3), round(lo, 3)); e = xt[(math.floor(lo * T + 1e-9), math.floor(la * T + 1e-9))].setdefault(k, [n, la, lo, set()]); e[3].update(o)
-    import shutil
-    shutil.rmtree(OUT + '/n', ignore_errors=True); os.makedirs(OUT + '/n/t'); os.makedirs(OUT + '/n/c')
-    dump = lambda f, o: open(f, 'w', encoding='utf-8').write(json.dumps(o, ensure_ascii=False, separators=(',', ':')))
-    cells = defaultdict(lambda: {'t': [], 'f': set()}); size = []; total = 0
-    for k in set(tiles) | set(xt):
-        N, ni = [], {}
-        def nm(s):
-            if s not in ni: ni[s] = len(N); N.append(s)
-            return ni[s]
-        P = []
-        for fi, n, la, lo, pc, rr in tiles.get(k, ()):
-            R = []
-            for e in rr:
-                v = []
-                for a, m in e['v']: v += [nm(a), m]
-                o = {'s': e['s'], 'h': nm(e['h'].replace(';', ' ')), 'p': e['p'], 'a': nm(e['a']), 'v': v, 'd': e['d']}
-                if e['c']: o['c'] = e['c']
-                if e['y']: o['y'] = e['y']
-                if e['q']: o['q'] = e['q']
-                if e['t']: o['t'] = 1
-                R.append(o)
-            o = {'f': fi, 'n': nm(n), 'l': [round(la, 5), round(lo, 5)], 'r': R}
-            if pc: o['p'] = pc
-            P.append(o)
-        X = [[nm(n), round(la, 5), round(lo, 5), [nm(o) for o in sorted(os_)]] for n, la, lo, os_ in xt.get(k, {}).values()]
-        c = dump(f'{OUT}/n/t/{k[0]}_{k[1]}.json', {'N': N, 'P': P, 'X': X}); total += c; size.append((c, k))
-        ce = cells[(k[0] // T, k[1] // T)]
-        ce['t'].append(f'{k[0]}_{k[1]}'); ce['f'].update(p[0] for p in tiles.get(k, ()))
-    for (a, b), c in cells.items():
-        dump(f'{OUT}/n/c/{a}_{b}.json', {'t': sorted(c['t']), 'f': {i: {'n': ' '.join(dict.fromkeys(x for x in (res[i]['f']['org'], res[i]['f']['name']) if x)), 'l': res[i]['f']['lic'], 'u': res[i]['f']['page'], 'e': res[i]['end'], 'p': res[i]['pats'], 'x': res[i]['x']} for i in sorted(c['f'])}})
+    cells, size, total = write(OUT + '/n', tiles, xt, res)
     dump(f'{OUT}/n/index.json', {'gen': today.strftime('%Y%m%d'), 'base': YMD[0], 'c': sorted(f'{a}_{b}' for a, b in cells), 'poles': npole, 'feeds': len(res)})
     size.sort(reverse=True)
     print('区画のファイル', len(size), '合計(百万文字)', round(total / 1e6), '大きい区画', size[:5])
