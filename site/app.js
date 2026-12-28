@@ -88,7 +88,7 @@ async function plan(force){
  const now=jst(),day=T.mode=='now'?now.day:T.day||now.day,time=T.mode=='now'?hm(now.min).padStart(5,'0'):T.time||'12:00';
  // 駅の中を歩く1〜3分を余分に数えられて直近の電車が抜けるため、3分ずらして聞き、範囲の外は下で除く
  const t0=mins(time),sh=T.mode=='last'?0:T.mode=='arrival'?(t0<1437?3:0):(t0>2?-3:0),ask=hm(t0+sh).padStart(5,'0');
- const q=new URLSearchParams({from:`geo:${T.from.lat},${T.from.lon}`,to:`geo:${T.to.lat},${T.to.lon}`,fromLabel:T.from.name,toLabel:T.to.name,type:T.mode=='now'?'departure':T.mode,date:ymd(day),time:ask,avoidModes:'bus',numItineraries:T.mode=='last'?3:7});
+ const q=new URLSearchParams({from:`geo:${T.from.lat},${T.from.lon}`,to:`geo:${T.to.lat},${T.to.lon}`,fromLabel:T.from.name,toLabel:T.to.name,type:T.mode=='now'?'departure':T.mode,date:ymd(day),time:ask,avoidModes:'bus',numItineraries:T.mode=='last'?3:6});
  const u=API+'plan?'+q;T.at={day,time};T.loading=1;trips();
  try{let r=!force&&planCache.get(u);if(!r){r=await getJSON(u,25000);planCache.set(u,r)}
   if(n!=planSeq)return;
