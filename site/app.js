@@ -193,7 +193,7 @@ function pin(o,txt,cls,on,label,alt){const w=Math.max(34,18+txt.length*10);
  return L.marker([o.lat,o.lon],{icon:L.divIcon({className:`pin ${cls}${on?' on':''}`,html:esc(txt)+(on?`<em>${esc(label)}</em>`:''),iconSize:[w,34],iconAnchor:[w/2,42]}),alt,title:alt,zIndexOffset:on?1000:cls?-50:0,keyboard:true}).on('click',()=>select(o.i,true))}
 function pins(){if(!map)return;layer.clearLayers();
  for(const s of kokuNear().slice(0,40))pin(s,'国','k',B.sel==s.i,s.n+'（国際興業）',s.n+' 国際興業').addTo(layer);
- for(const x of B.err?[]:listed().slice(0,40)){const f=x.r[0];pin(x.p,lab(x.p)||'バス','',B.sel==x.p.i,f.t.length?`${f.r.h} ${hm(f.t[0])}`:x.p.n,`${x.p.n} ${f.r.h}`).addTo(layer)}
+ for(const x of B.err?[]:listed().slice(0,40)){const f=x.r.find(y=>B.open==x.p.i+'~'+y.r.k)||x.r[0];pin(x.p,lab(x.p)||'バス','',B.sel==x.p.i,f.t.length?`${f.r.h} ${hm(f.t[0])}`:x.p.n,`${x.p.n} ${f.r.h}`).addTo(layer)}
  if(B.me){meMark=L.marker([B.me.lat,B.me.lon],{icon:L.divIcon({className:'me',iconSize:[22,22]}),interactive:false,zIndexOffset:-100,alt:'現在地'}).addTo(layer)}}
 function select(i,scroll){B.sel=i;const k=listed().findIndex(x=>x.p.i==i);if(k>=B.max)B.max=k+1;bus();
  const el=document.getElementById('s-'+i);if(scroll)el?.scrollIntoView({block:'nearest',behavior:'smooth'});
