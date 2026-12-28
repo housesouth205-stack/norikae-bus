@@ -38,18 +38,21 @@
  <div>
   <div id="geo" class="msg" hidden></div>
   <h2 id="bt">近いのりば</h2><p class="note" id="bn"></p>
-  <div class="find"><label for="dest">行きたい停留所で絞る</label><input id="dest" type="search" autocomplete="off" enterkeyhint="search" placeholder="例：王子駅前"></div>
+  <div class="find spot"><label for="spot">ほかの場所で見る（駅名）</label><input id="spot" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="例：札幌" role="combobox" aria-expanded="false" aria-controls="sug-spot"><div class="sug" id="sug-spot" hidden></div></div>
+  <div class="find"><label for="dest">行きたい停留所で絞る</label><input id="dest" type="search" autocomplete="off" enterkeyhint="search" placeholder="例：市役所前"></div>
   <div id="stops"></div><button id="moreb" class="pill wide" hidden>もっと見る</button>
-  <div class="koku"><h2>国際興業バス</h2><p class="note" id="kn"></p><div id="kstops"></div>
+  <p class="note credit" id="credit" hidden></p>
+  <div class="koku" id="missbox" hidden><h2>時刻が入っていないバス</h2><p class="note">近くに停留所がありますが、時刻のデータが公開されていないか、このアプリでは使えない会社です。停留所は2022年の国の資料なので、今と違うことがあります。</p><div id="miss"></div></div>
+  <div class="koku" id="koku"><h2>国際興業バス</h2><p class="note" id="kn"></p><div id="kstops"></div>
    <p class="links"><a class="pill" target="_blank" rel="noopener" href="https://transfer-cloud.navitime.biz/5931bus?feature=busApproaching">バスの接近情報</a><a class="pill" target="_blank" rel="noopener" href="https://transfer-cloud.navitime.biz/5931bus?feature=transfer">時刻表と経路</a><a class="pill" target="_blank" rel="noopener" href="https://5931bus.com/routebus/">公式の案内ページ</a></p>
    <p class="note">支払いの目安：東京23区内は先払い、埼玉県内は整理券を取って後払い。路線によって違うことがあります。</p></div>
  </div>
 </section>
 <footer>
 <p id="fdate"></p>
-<p>電車の時刻は<a href="https://transit.ls8h.com/" target="_blank" rel="noopener">Transit API</a>（個人が運営する非公式のサービス）から取っています。正しさの保証はないので、大事な予定の前は公式の案内も確かめてください。番線は駅ごとの決まりから入れた目安です。</p>
-<p>都営バスの時刻は、東京都交通局・公共交通オープンデータ協議会のデータ（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>）を加工しています。遅れは入っていません。東京都交通局や鉄道会社が作ったアプリではありません。</p>
-<p>地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（国土地理院）。国際興業バスの停留所の位置：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）。</p>
+<p>電車の時刻は<a href="https://transit.ls8h.com/" target="_blank" rel="noopener">Transit API</a>（個人が運営する非公式のサービス）から取っています。正しさの保証はないので、大事な予定の前は公式の案内も確かめてください。番線は、池袋・新宿・渋谷・東京・上野・品川だけ、駅ごとの決まりから入れた目安です。</p>
+<p>都営バスの時刻は、東京都交通局・公共交通オープンデータ協議会のデータ（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>）を加工しています。そのほかの全国のバスは、各社と自治体の公開データを加工しています。遅れは入っていません。会社や自治体、鉄道会社が作ったアプリではありません。</p>
+<p>地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（国土地理院）。国際興業バスの停留所の位置：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）。時刻が入っていないバスの停留所：<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P11-2022.html" target="_blank" rel="noopener">国土数値情報（バス停留所データ）</a>（国土交通省）を加工して作成。</p>
 <p>現在地の数字はこの端末の中だけで使います。ただし地図の画像は、見ている場所の分を国土地理院から読み込みます。駅名の検索はTransit APIに送られます。</p>
 </footer>
 </main>
