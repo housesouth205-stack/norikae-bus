@@ -87,7 +87,7 @@ async function plan(force){
   T.res={a};
   if(a.length){const f=store.get('recent',[]).filter(r=>r.from.name!=T.from.name||r.to.name!=T.to.name);f.unshift({from:T.from,to:T.to});store.set('recent',f.slice(0,8));favs()}
  }catch(e){if(n!=planSeq)return;T.res={err:e.status==429?'短い時間に何度も調べたため、少しの間使えません。1分ほど待って「更新」を押してください。':navigator.onLine===false?'電波が届いていないようです。つながったら「更新」を押してください。':'電車の時刻を取れませんでした。もう一度「更新」を押すか、下のYahoo!で調べてください。'}}
- T.loading=0;trips()}
+ T.loading=0;try{trips()}catch{T.res={err:'結果を画面に出せませんでした。もう一度「更新」を押すか、下のYahoo!で調べてください。'};trips()}}
 const yahoo=()=>{const[y,m,d]=T.at.day.split('-'),t={now:1,departure:1,arrival:4,last:2}[T.mode];return'https://transit.yahoo.co.jp/search/result?'+new URLSearchParams({from:T.from.name,to:T.to.name,y,m,d,hh:T.at.time.slice(0,2),m1:T.at.time[3],m2:T.at.time[4],type:t})};
 function trips(){
  const R=T.res,has=T.from&&T.to;$('again').hidden=!has;
@@ -102,10 +102,10 @@ function trips(){
  const a=R.a,fast=Math.min(...a.map(j=>j.m)),fi=a.length>1?a.findIndex(j=>j.m==fast):-1;
  $('trips').innerHTML=a.map((j,i)=>{const o=T.open===i,f=j.legs[0],pf=platform(f);let bar='',p=null;
   for(const l of j.legs){if(p!=null&&l.dep>p)bar+=`<s style="flex:${l.dep-p};background:var(--line)"></s>`;bar+=`<s style="flex:${Math.max(1,l.arr-l.dep)};background:${l.color}"></s>`;p=l.arr}
-  return`<div class="trip"><button class="sum" data-i="${i}" aria-expanded="${o}"><b>${hm(j.d)}<i>→</i>${hm(j.e)}</b><span class="m">${j.m}分</span><span>${j.legs.map(l=>esc(l.line)).join('、')}${pf?`　<i class="nb">${esc(pf.t)}</i>`:''}</span><span class="r">${i==fi?'<span class="tag">速い</span> ':''}${j.x?`乗換${j.x}回`:'乗換なし'}</span><span class="bar">${bar}</span></button>${o?detail(j):''}</div>`}).join('')+
+  return`<div class="trip"><button class="sum" data-i="${i}" aria-expanded="${o}"><b>${hm(j.d)}<i>→</i>${hm(j.e)}</b><span class="m">${j.m}分</span><span>${j.legs.map(l=>l.line).filter((x,i,a)=>x!=a[i-1]).map(esc).join('、')}${pf?`　<i class="nb">${esc(pf.t)}</i>`:''}</span><span class="r">${i==fi?'<span class="tag">速い</span> ':''}${j.x?`乗換${j.x}回`:'乗換なし'}</span><span class="bar">${bar}</span></button>${o?detail(j):''}</div>`}).join('')+
   `<p class="note" style="margin-top:12px">番線が出ていない駅や、乗る電車ごとの番線は、Yahoo!の同じ条件の画面で確かめられます。</p>`+y}
 const pkey=l=>[l.a,l.line,l.b].join('|');
-function platform(l){const own=store.get('pf',{})[pkey(l)];if(own)return{t:own+'番線',mine:1};if(l.pc)return{t:l.pc+'番線'};const p=PLATFORM(l.a,l.line,l.b,isExp(l.type));return p?{t:p+'番線'}:null}
+function platform(l){const own=store.get('pf',{})[pkey(l)];if(own)return{t:own+'番線',mine:1};if(l.pc)return{t:l.pc+'番線'};if(typeof PLATFORM!='function')return null;const p=PLATFORM(l.a,l.line,l.b,isExp(l.type));return p?{t:p+'番線'}:null}
 function detail(j){let h='';
  if(j.w0)h+=`<div class="stn"><time>${hm(j.d)}</time><i class="dot"></i><strong>${esc(T.from.name)}</strong></div><div class="run walk"><small>${j.w0}分</small><i></i><div><span>${esc(j.legs[0].a)}まで歩く</span></div></div>`;
  j.legs.forEach((l,i)=>{const n=j.legs[i+1],pf=platform(l),k=esc(pkey(l)),ed=T.edit==pkey(l);
