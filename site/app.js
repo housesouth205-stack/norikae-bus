@@ -94,7 +94,7 @@ function trips(){
  $('rt').textContent=has?`${T.from.name}から${T.to.name}`:'到着駅を入れてください';
  const md=T.at?`${+T.at.day.slice(5,7)}月${+T.at.day.slice(8)}日`:'';
  $('rn').textContent=!has||!T.at?'駅名を入れると候補が出ます。':T.mode=='now'?`今（${hm(mins(T.at.time))}）から、早く着く順`:T.mode=='departure'?`${md} ${hm(mins(T.at.time))}より後に出る、早く着く順`:T.mode=='arrival'?`${md} ${hm(mins(T.at.time))}までに着く、遅く出られる順`:`${md}の終電`;
- const y=has&&T.at?`<p class="links"><a class="pill" target="_blank" rel="noopener" href="${esc(yahoo())}">同じ条件をYahoo!で見る</a></p>`:'';
+ const y=has&&T.at?`<p class="links"><a class="pill" target="_blank" rel="noopener" href="${esc(yahoo())}">同じ条件をYahoo!で見る</a><a class="pill" target="_blank" rel="noopener" href="https://transit.yahoo.co.jp/diainfo">運行情報</a></p>`:'';
  if(!has){$('trips').innerHTML='';return}
  if(T.loading||!R){$('trips').innerHTML='<p class="msg">調べています</p>';return}
  if(R.same){$('trips').innerHTML='<p class="msg">出発と到着が同じ駅です。</p>';return}
@@ -103,7 +103,7 @@ function trips(){
  $('trips').innerHTML=a.map((j,i)=>{const o=T.open===i,f=j.legs[0],pf=platform(f);let bar='',p=null;
   for(const l of j.legs){if(p!=null&&l.dep>p)bar+=`<s style="flex:${l.dep-p};background:var(--line)"></s>`;bar+=`<s style="flex:${Math.max(1,l.arr-l.dep)};background:${l.color}"></s>`;p=l.arr}
   return`<div class="trip"><button class="sum" data-i="${i}" aria-expanded="${o}"><b>${hm(j.d)}<i>→</i>${hm(j.e)}</b><span class="m">${j.m}分</span><span>${j.legs.map(l=>l.line).filter((x,i,a)=>x!=a[i-1]).map(esc).join('、')}${pf?`　<i class="nb">${esc(pf.t)}</i>`:''}</span><span class="r">${i==fi?'<span class="tag">速い</span> ':''}${j.x?`乗換${j.x}回`:'乗換なし'}</span><span class="bar">${bar}</span></button>${o?detail(j):''}</div>`}).join('')+
-  `<p class="note" style="margin-top:12px">番線が出ていない駅や、乗る電車ごとの番線は、Yahoo!の同じ条件の画面で確かめられます。</p>`+y}
+  `<p class="note" style="margin-top:12px"><b>遅れや運休は入っていません。</b>止まっていないかは「運行情報」で、乗る電車ごとの番線は「Yahoo!で見る」で確かめられます。</p>`+y}
 const pkey=l=>[l.a,l.line,l.b].join('|');
 function platform(l){const own=store.get('pf',{})[pkey(l)];if(own)return{t:own+'番線',mine:1};if(l.pc)return{t:l.pc+'番線'};if(typeof PLATFORM!='function')return null;const p=PLATFORM(l.a,l.line,l.b,isExp(l.type));return p?{t:p+'番線'}:null}
 function detail(j){let h='';
